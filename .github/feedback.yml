@@ -1,0 +1,18 @@
+# Feedback loop config for speed-dataing. Organizer feedback becomes issues labelled `feedback`, which
+# triage routes to Claude (`route:agent`) or a developer (`route:dev`). The workflows read this file
+# from `main`. What each field means: https://github.com/uw-datasci/nexus-workflows#feedback-loop
+app: speed-dataing
+strictness: strict
+# No staging deployment: every fix goes to main, and the bot files all feedback as Production.
+branches:
+  production: main
+  staging: main
+lead: patel-aaryan
+dev_team: event-tech
+# devs: per-area owners, left out until ownership is clear.
+agent:
+  enabled: true
+  max_files: 5
+  never_touch: [scripts/*.sql, src/lib/auth/**, src/app/api/auth/**, middleware.ts, vercel.json, .github/**, package.json, pnpm-lock.yaml, pnpm-workspace.yaml]
+project:
+  number: 29
