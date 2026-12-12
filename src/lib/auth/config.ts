@@ -4,7 +4,7 @@
  * data store (src/lib/supabase.ts) — it is only used to read/verify the
  * session cookie set by the main club site.
  *
- * No "server-only" import here: the middleware (edge runtime) also needs
+ * No "server-only" import here: the proxy (src/proxy.ts) also needs
  * these values. Never import this from client components.
  */
 

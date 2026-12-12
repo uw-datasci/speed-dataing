@@ -1,8 +1,20 @@
 ## Getting Started
 
-This repo uses [pnpm](https://pnpm.io) (version pinned in `package.json`'s `packageManager` field). Install dependencies and run the development server:
+This repo uses [pnpm](https://pnpm.io) (version pinned in `package.json`'s `packageManager` field).
+
+It also depends on `@uw-datasci/raft`, published to **GitHub Packages** rather than npm.
+`.npmrc` routes the `@uw-datasci` scope there, but the token is not checked in, so
+`pnpm install` fails with a `401` until you set one up. Add this line to your user-level
+`~/.npmrc` (pnpm ignores `${...}` in the project's `.npmrc`):
+
+```ini
+//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}
+```
+
+and export a classic GitHub PAT with the `read:packages` scope from your shell profile:
 
 ```bash
+export NODE_AUTH_TOKEN=<a GitHub PAT with the read:packages scope>
 pnpm install
 pnpm dev
 ```
@@ -12,6 +24,14 @@ Open [http://localhost:3000](http://localhost:3000) with your browser to see the
 You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+
+## API routes and error reporting
+
+Every route handler goes through the Raft SDK: `withAuth` from `src/lib/auth/api.ts`
+(signed-in or admin routes) or plain `withRaft` (public routes), with responses built by
+`RaftResponse`. In production, unhandled errors are written to the shared Raft
+quarantine table, which needs `RAFT_APP_NAME` and `RAFT_DATABASE_URL` (see `.env.example`).
+Read `.github/context/raft-reference.md` before adding or changing a route.
 
 ## Learn More
 

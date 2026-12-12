@@ -1,36 +1,41 @@
 import "server-only";
 
-import { NextResponse } from "next/server";
+import type { NextRequest } from "next/server";
+import {
+  RaftResponse,
+  withRaft,
+  type RaftRouteContext,
+  type RaftRouteHandler,
+} from "@uw-datasci/raft";
 import { getAuthenticatedUser, type AuthenticatedUser } from "./session";
 
-/**
- * Route-handler guard. Returns the authenticated user, or a 401 response
- * to return directly:
- *
- *   const auth = await requireSessionApi();
- *   if (auth instanceof NextResponse) return auth;
- */
-export async function requireSessionApi(): Promise<
-  AuthenticatedUser | NextResponse
-> {
-  const user = await getAuthenticatedUser();
-  if (!user) {
-    return NextResponse.json({ error: "Unauthenticated" }, { status: 401 });
-  }
-  return user;
-}
+type GuardedHandler<C extends RaftRouteContext> = (
+  request: NextRequest,
+  context: C,
+  user: AuthenticatedUser,
+) => Response | Promise<Response>;
 
-/** Like requireSessionApi but returns 403 unless the role is admin. */
-export async function requireAdminApi(): Promise<
-  AuthenticatedUser | NextResponse
-> {
-  const auth = await requireSessionApi();
-  if (auth instanceof NextResponse) return auth;
-  if (!auth.isAdmin) {
-    return NextResponse.json(
-      { error: "Admin access required" },
-      { status: 403 },
-    );
-  }
-  return auth;
+/**
+ * Route-handler guard built on `withRaft`, so every guarded route also gets
+ * error quarantine. Resolves the caller once and passes it as the third
+ * argument:
+ *
+ *   export const GET = withAuth(async (_req, _ctx, user) => { ... });
+ *   export const PUT = withAuth(handler, { admin: true });
+ *
+ * Signed-out callers get 401 `{ error: "Unauthenticated" }`; non-admins on an
+ * admin route get 403 `{ error: "Admin access required" }`.
+ */
+export function withAuth<C extends RaftRouteContext = RaftRouteContext>(
+  handler: GuardedHandler<C>,
+  options?: { admin?: boolean },
+): RaftRouteHandler<C> {
+  return withRaft<C>(async (request, context) => {
+    const user = await getAuthenticatedUser();
+    if (!user) return RaftResponse.unauthorized(undefined, "Unauthenticated");
+    if (options?.admin && !user.isAdmin) {
+      return RaftResponse.forbidden(undefined, "Admin access required");
+    }
+    return handler(request, context, user);
+  });
 }

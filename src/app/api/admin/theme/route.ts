@@ -1,24 +1,23 @@
-import { NextResponse } from "next/server";
+import { RaftResponse } from "@uw-datasci/raft";
 import { supabase } from "@/lib/supabase";
-import { requireAdminApi } from "@/lib/auth/api";
+import { withAuth } from "@/lib/auth/api";
+import { dbFailure } from "@/lib/api/db-failure";
 
 /** Admin-only — sets the site theme for all users. */
-export async function PUT(request: Request) {
-  const auth = await requireAdminApi();
-  if (auth instanceof NextResponse) return auth;
+export const PUT = withAuth(
+  async (request) => {
+    const { theme } = await request.json();
+    if (theme !== "default" && theme !== "valentines") {
+      return RaftResponse.badRequest(undefined, "Invalid theme");
+    }
 
-  const { theme } = await request.json();
-  if (theme !== "default" && theme !== "valentines") {
-    return NextResponse.json({ error: "Invalid theme" }, { status: 400 });
-  }
+    const { error } = await supabase
+      .from("settings")
+      .upsert({ key: "theme", value: theme }, { onConflict: "key" });
 
-  const { error } = await supabase
-    .from("settings")
-    .upsert({ key: "theme", value: theme }, { onConflict: "key" });
+    if (error) return dbFailure("Failed to update theme", error, "/api/admin/theme");
 
-  if (error) {
-    return NextResponse.json({ error: "Failed to update theme" }, { status: 500 });
-  }
-
-  return NextResponse.json({ success: true, theme });
-}
+    return RaftResponse.ok({ success: true, theme });
+  },
+  { admin: true },
+);

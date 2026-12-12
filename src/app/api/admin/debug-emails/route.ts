@@ -1,14 +1,10 @@
-/* eslint-disable @typescript-eslint/no-unused-vars */
-/* eslint-disable @typescript-eslint/no-explicit-any */
-import { NextResponse } from "next/server";
+import { RaftResponse } from "@uw-datasci/raft";
 import { supabase } from "@/lib/supabase";
-import { requireAdminApi } from "@/lib/auth/api";
+import { withAuth } from "@/lib/auth/api";
+import { dbFailure } from "@/lib/api/db-failure";
 
-export async function GET() {
-  const auth = await requireAdminApi();
-  if (auth instanceof NextResponse) return auth;
-
-  try {
+export const GET = withAuth(
+  async () => {
     console.log("[Debug Emails API] Checking form_responses table structure...");
 
     // Get a sample of form responses to see the actual structure
@@ -18,8 +14,7 @@ export async function GET() {
       .limit(5);
 
     if (sampleError) {
-      console.error("[Debug Emails API] Error fetching sample responses:", sampleError);
-      return NextResponse.json({ error: "Failed to fetch sample responses" }, { status: 500 });
+      return dbFailure("Failed to fetch sample responses", sampleError, "/api/admin/debug-emails");
     }
 
     // Get column information (try RPC, fallback if not available)
@@ -48,7 +43,7 @@ export async function GET() {
       sampleColumns:
         sampleResponses && sampleResponses.length > 0 ? Object.keys(sampleResponses[0]) : [],
       errors: {
-        sampleError: sampleError ? String(sampleError) : null,
+        sampleError: null,
         columnError: columnError ? String(columnError) : null,
         countError: countError ? String(countError) : null,
       },
@@ -56,15 +51,7 @@ export async function GET() {
 
     console.log("[Debug Emails API] Debug info:", result);
 
-    return NextResponse.json(result);
-  } catch (error: any) {
-    console.error("[Debug Emails API] Unexpected error:", error);
-    return NextResponse.json(
-      {
-        error: "Internal server error",
-        details: error.message,
-      },
-      { status: 500 },
-    );
-  }
-}
+    return RaftResponse.ok(result);
+  },
+  { admin: true },
+);

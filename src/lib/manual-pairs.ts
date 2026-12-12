@@ -7,7 +7,7 @@
  *
  * ---------------------------------------------------------------------------
  * CONTRACT — endpoints owned by the matching/backend side of this feature.
- * All four are admin-only; guard them with requireAdminApi() from
+ * All four are admin-only; guard them with withAuth(handler, { admin: true }) from
  * src/lib/auth/api.ts, as src/app/api/admin/live-ratio/route.ts does.
  *
  *   GET /api/admin/manual-pairs

@@ -1,61 +1,37 @@
-import { NextResponse } from "next/server";
+import { RaftResponse } from "@uw-datasci/raft";
 import { supabase } from "@/lib/supabase";
-import { getAuthenticatedUser } from "@/lib/auth/session";
+import { withAuth } from "@/lib/auth/api";
+import { dbFailure } from "@/lib/api/db-failure";
 
-async function getUserEmail() {
-  const user = await getAuthenticatedUser();
+const ROUTE = "/api/user/next-round-opt-in";
 
-  if (!user) {
-    return {
-      response: NextResponse.json({ error: "Unauthenticated" }, { status: 401 }),
-    };
-  }
-  if (!user.email) {
-    return {
-      response: NextResponse.json(
-        { error: "Your account does not have an email address" },
-        { status: 400 }
-      ),
-    };
-  }
+const NO_EMAIL = () =>
+  RaftResponse.badRequest(undefined, "Your account does not have an email address");
 
-  return { email: user.email };
-}
-
-async function isMatchesReleased() {
+/** Returns an error response unless matches have been released, else null. */
+async function ensureMatchesReleased(): Promise<Response | null> {
   const { data, error } = await supabase
     .from("settings")
     .select("value")
     .eq("key", "session_state")
     .single();
 
-  if (error) {
-    console.error("[Next Round Opt-In API] Failed to check round state:", error);
-    return {
-      error: NextResponse.json(
-        { error: "Failed to check round state" },
-        { status: 500 }
-      ),
-    };
-  }
+  if (error) return dbFailure("Failed to check round state", error, ROUTE);
 
   if (data.value !== "matches_released") {
-    return {
-      error: NextResponse.json(
-        { error: "Next-round opt-in is only available after matches are released" },
-        { status: 409 }
-      ),
-    };
+    return RaftResponse.json(
+      { error: "Next-round opt-in is only available after matches are released" },
+      409
+    );
   }
 
-  return {};
+  return null;
 }
 
-export async function GET() {
-  const user = await getUserEmail();
-  if ("response" in user) return user.response;
+export const GET = withAuth(async (_request, _context, user) => {
+  if (!user.email) return NO_EMAIL();
 
-  const { error: stateError } = await isMatchesReleased();
+  const stateError = await ensureMatchesReleased();
   if (stateError) return stateError;
 
   const { data, error } = await supabase
@@ -65,37 +41,30 @@ export async function GET() {
     .single();
 
   if (error?.code === "PGRST116") {
-    return NextResponse.json({ hasResponse: false, optedIn: false });
+    return RaftResponse.ok({ hasResponse: false, optedIn: false });
   }
-  if (error) {
-    console.error("[Next Round Opt-In API] Failed to fetch opt-in status:", error);
-    return NextResponse.json(
-      { error: "Failed to fetch opt-in status" },
-      { status: 500 }
-    );
-  }
+  if (error) return dbFailure("Failed to fetch opt-in status", error, ROUTE);
 
-  return NextResponse.json({
+  return RaftResponse.ok({
     hasResponse: true,
     optedIn: data.stay_in_database,
   });
-}
+});
 
-export async function POST(request: Request) {
-  const user = await getUserEmail();
-  if ("response" in user) return user.response;
+export const POST = withAuth(async (request, _context, user) => {
+  if (!user.email) return NO_EMAIL();
 
-  const { error: stateError } = await isMatchesReleased();
+  const stateError = await ensureMatchesReleased();
   if (stateError) return stateError;
 
   let optedIn: unknown;
   try {
     ({ optedIn } = await request.json());
   } catch {
-    return NextResponse.json({ error: "A boolean optedIn value is required" }, { status: 400 });
+    return RaftResponse.badRequest(undefined, "A boolean optedIn value is required");
   }
   if (typeof optedIn !== "boolean") {
-    return NextResponse.json({ error: "A boolean optedIn value is required" }, { status: 400 });
+    return RaftResponse.badRequest(undefined, "A boolean optedIn value is required");
   }
 
   const { data, error } = await supabase
@@ -106,18 +75,11 @@ export async function POST(request: Request) {
     .single();
 
   if (error && error.code !== "PGRST116") {
-    console.error("[Next Round Opt-In API] Failed to save opt-in preference:", error);
-    return NextResponse.json(
-      { error: "Failed to save next-round preference" },
-      { status: 500 }
-    );
+    return dbFailure("Failed to save next-round preference", error, ROUTE);
   }
   if (!data) {
-    return NextResponse.json(
-      { error: "Submit a response before opting in" },
-      { status: 404 }
-    );
+    return RaftResponse.notFound("Submit a response before opting in");
   }
 
-  return NextResponse.json({ success: true, optedIn });
-}
+  return RaftResponse.ok({ success: true, optedIn });
+});

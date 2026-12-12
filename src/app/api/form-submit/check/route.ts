@@ -1,49 +1,40 @@
-import { NextResponse } from "next/server";
+import { RaftResponse } from "@uw-datasci/raft";
 import { supabase } from "@/lib/supabase";
-import { requireSessionApi } from "@/lib/auth/api";
+import { withAuth } from "@/lib/auth/api";
+import { dbFailure } from "@/lib/api/db-failure";
 
-export async function GET() {
-  const auth = await requireSessionApi();
-  if (auth instanceof NextResponse) return auth;
+export const GET = withAuth(async (_request, _context, user) => {
+  const email = user.email;
 
-  try {
-    const email = auth.email;
-
-    if (!email) {
-      return NextResponse.json({ error: "Your account has no email address" }, { status: 400 });
-    }
-
-    console.log('[Form Submit Check API] Checking for existing submission:', email);
-
-    // Check if user has already submitted
-    const { data, error } = await supabase
-      .from('form_responses')
-      .select('id, name')
-      .eq('email', email)
-      .single();
-
-    if (error) {
-      if (error.code === 'PGRST116') {
-        // No record found
-        console.log('[Form Submit Check API] No existing submission found');
-        return NextResponse.json({ 
-          hasSubmitted: false,
-          message: "No existing submission found"
-        });
-      }
-      console.error('[Form Submit Check API] Error checking submission:', error);
-      return NextResponse.json({ error: "Failed to check submission status" }, { status: 500 });
-    }
-
-    console.log('[Form Submit Check API] Existing submission found:', data);
-    return NextResponse.json({ 
-      hasSubmitted: true,
-      submission: data,
-      message: "User has already submitted a response"
-    });
-
-  } catch (error) {
-    console.error('[Form Submit Check API] Unexpected error:', error);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+  if (!email) {
+    return RaftResponse.badRequest(undefined, "Your account has no email address");
   }
-} 
+
+  console.log("[Form Submit Check API] Checking for existing submission:", email);
+
+  // Check if user has already submitted
+  const { data, error } = await supabase
+    .from("form_responses")
+    .select("id, name")
+    .eq("email", email)
+    .single();
+
+  if (error) {
+    if (error.code === "PGRST116") {
+      // No record found
+      console.log("[Form Submit Check API] No existing submission found");
+      return RaftResponse.ok({
+        hasSubmitted: false,
+        message: "No existing submission found",
+      });
+    }
+    return dbFailure("Failed to check submission status", error, "/api/form-submit/check");
+  }
+
+  console.log("[Form Submit Check API] Existing submission found:", data);
+  return RaftResponse.ok({
+    hasSubmitted: true,
+    submission: data,
+    message: "User has already submitted a response",
+  });
+});

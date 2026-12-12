@@ -1,5 +1,6 @@
 import "server-only";
 
+import { RaftClient } from "@uw-datasci/raft";
 import { supabase } from "../supabase";
 import { createConversationStarterGenerator, type ConversationProfile } from "./conversationStarters";
 import { getFallbackConversationStarters } from "./conversationStarterData";
@@ -8,6 +9,17 @@ import type { Match } from "./types";
 // Must leave room for embeddings and DB writes inside run-matching's 60s maxDuration.
 const GENERATION_BUDGET_MS = 30_000;
 const CONCURRENCY = 4;
+const REPORT_ROUTE = "matchmaker:conversation-starters";
+
+/* Reports carry only counts and codes: LLM SDK errors can contain request
+   bodies or credentials, so they are never forwarded. */
+function reportFallback(message: string, context: Record<string, unknown>) {
+  return RaftClient.getInstance().reportError(
+    new Error(message),
+    { route: REPORT_ROUTE, ...context },
+    "warning",
+  );
+}
 
 /** Enrich selected pairs once, before their shared match rows are inserted. */
 export async function addConversationStarters(matches: Match[]): Promise<Match[]> {
@@ -33,11 +45,18 @@ export async function addConversationStarters(matches: Match[]): Promise<Match[]
       .abortSignal(signal);
     if (error || !data) {
       console.warn("[Conversation Starters] Could not load profiles; using fallback questions.");
+      await reportFallback("Could not load profiles for conversation starters", {
+        code: error?.code,
+        pairs: matches.length,
+      });
       return enriched;
     }
     profiles = data;
   } catch {
     console.warn("[Conversation Starters] Could not load profiles; using fallback questions.");
+    await reportFallback("Could not load profiles for conversation starters", {
+      pairs: matches.length,
+    });
     return enriched;
   }
 
@@ -56,5 +75,11 @@ export async function addConversationStarters(matches: Match[]): Promise<Match[]
   }));
 
   console.log(`[Conversation Starters] ${matches.length - fallbackCount} pairs generated; ${fallbackCount} pairs used fallback questions.`);
+  if (fallbackCount > 0) {
+    await reportFallback("Some pairs used fallback conversation starters", {
+      pairs: matches.length,
+      fallbackPairs: fallbackCount,
+    });
+  }
   return enriched;
 }

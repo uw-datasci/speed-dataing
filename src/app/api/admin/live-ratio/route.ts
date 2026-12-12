@@ -1,6 +1,7 @@
-import { NextResponse } from "next/server";
+import { RaftResponse } from "@uw-datasci/raft";
 import { supabase } from "@/lib/supabase";
-import { requireAdminApi } from "@/lib/auth/api";
+import { withAuth } from "@/lib/auth/api";
+import { dbFailure } from "@/lib/api/db-failure";
 import { MEN_PRONOUN_PATTERN, WOMEN_PRONOUN_PATTERN } from "@/lib/gender";
 
 /** Polled every few seconds by /admin/live-ratio — never cache it. */
@@ -16,30 +17,26 @@ function countByPronouns(pattern: string) {
 }
 
 /** Admin-only — live count of submitted profiles by gender. */
-export async function GET() {
-  const auth = await requireAdminApi();
-  if (auth instanceof NextResponse) return auth;
+export const GET = withAuth(
+  async () => {
+    const [menResult, womenResult] = await Promise.all([
+      countByPronouns(MEN_PRONOUN_PATTERN),
+      countByPronouns(WOMEN_PRONOUN_PATTERN),
+    ]);
 
-  const [menResult, womenResult] = await Promise.all([
-    countByPronouns(MEN_PRONOUN_PATTERN),
-    countByPronouns(WOMEN_PRONOUN_PATTERN),
-  ]);
+    const failure = menResult.error ?? womenResult.error;
+    if (failure) {
+      return dbFailure("Failed to count participants", failure, "/api/admin/live-ratio");
+    }
 
-  const failure = menResult.error ?? womenResult.error;
-  if (failure) {
-    console.error("[Live Ratio API] Count query failed:", failure);
-    return NextResponse.json(
-      { error: "Failed to count participants" },
-      { status: 500 },
+    return RaftResponse.ok(
+      {
+        men: menResult.count ?? 0,
+        women: womenResult.count ?? 0,
+        lastUpdated: new Date().toISOString(),
+      },
+      { headers: { "Cache-Control": "no-store" } },
     );
-  }
-
-  return NextResponse.json(
-    {
-      men: menResult.count ?? 0,
-      women: womenResult.count ?? 0,
-      lastUpdated: new Date().toISOString(),
-    },
-    { headers: { "Cache-Control": "no-store" } },
-  );
-}
+  },
+  { admin: true },
+);

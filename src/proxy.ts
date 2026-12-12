@@ -2,12 +2,12 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createAuthMiddlewareClient } from "@/lib/auth/supabase-middleware";
 
 /**
- * Refresh-only middleware: rotates the shared uwdatascience.ca Supabase
+ * Refresh-only proxy: rotates the shared uwdatascience.ca Supabase
  * session cookie when it is near expiry. Access control lives in the
  * server route-group layouts ((member)/layout.tsx, admin/layout.tsx) and
  * the API guards in src/lib/auth/api.ts.
  */
-export async function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const response = NextResponse.next({
     request: { headers: request.headers },
   });

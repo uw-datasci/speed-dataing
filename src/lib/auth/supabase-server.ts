@@ -11,7 +11,7 @@ import { authConfig, getSharedCookieOptions } from "./config";
  * `Domain=.uwdatascience.ca`. We never sign users in here — the main site
  * at www.uwdatascience.ca owns the login flow. Cookie writes are silently
  * swallowed inside Server Components because Next.js doesn't allow mutating
- * cookies during render; the middleware is what actually refreshes tokens.
+ * cookies during render; the proxy (src/proxy.ts) is what actually refreshes tokens.
  */
 export async function createAuthServerClient() {
   const cookieStore = await cookies();
@@ -30,7 +30,7 @@ export async function createAuthServerClient() {
               cookieStore.set(name, value, options as CookieOptions);
             }
           } catch {
-            // Called from a Server Component - middleware refreshes instead.
+            // Called from a Server Component - the proxy refreshes instead.
           }
         },
       },

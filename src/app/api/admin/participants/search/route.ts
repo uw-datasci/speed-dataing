@@ -1,6 +1,7 @@
-import { NextResponse } from "next/server";
+import { RaftResponse } from "@uw-datasci/raft";
 import { supabase } from "@/lib/supabase";
-import { requireAdminApi } from "@/lib/auth/api";
+import { withAuth } from "@/lib/auth/api";
+import { dbFailure } from "@/lib/api/db-failure";
 
 /** Typeahead results must reflect the latest submissions — never cache. */
 export const dynamic = "force-dynamic";
@@ -20,39 +21,33 @@ function quoteFilterValue(value: string) {
  * or email only — a WatIAM id is the email's local part, so it matches too —
  * and selects just the four fields the picker shows, not the embedding.
  */
-export async function GET(request: Request) {
-  const auth = await requireAdminApi();
-  if (auth instanceof NextResponse) return auth;
+export const GET = withAuth(
+  async (request) => {
+    const { searchParams } = new URL(request.url);
+    const q = (searchParams.get("q") ?? "").trim();
+    const requested = Number.parseInt(searchParams.get("limit") ?? "", 10);
+    const limit = Number.isFinite(requested)
+      ? Math.min(Math.max(requested, 1), MAX_LIMIT)
+      : DEFAULT_LIMIT;
 
-  const { searchParams } = new URL(request.url);
-  const q = (searchParams.get("q") ?? "").trim();
-  const requested = Number.parseInt(searchParams.get("limit") ?? "", 10);
-  const limit = Number.isFinite(requested)
-    ? Math.min(Math.max(requested, 1), MAX_LIMIT)
-    : DEFAULT_LIMIT;
+    if (!q) {
+      return RaftResponse.ok({ success: true, participants: [] });
+    }
 
-  if (!q) {
-    return NextResponse.json({ success: true, participants: [] });
-  }
+    const pattern = quoteFilterValue(`%${q}%`);
+    const { data, error } = await supabase
+      .from("form_responses")
+      .select("id, name, email, pronouns")
+      .or(`name.ilike.${pattern},email.ilike.${pattern}`)
+      .order("name", { ascending: true })
+      .limit(limit);
 
-  const pattern = quoteFilterValue(`%${q}%`);
-  const { data, error } = await supabase
-    .from("form_responses")
-    .select("id, name, email, pronouns")
-    .or(`name.ilike.${pattern},email.ilike.${pattern}`)
-    .order("name", { ascending: true })
-    .limit(limit);
+    if (error) return dbFailure("Failed to search participants", error, "/api/admin/participants/search");
 
-  if (error) {
-    console.error("[Participant Search API] Query failed:", error);
-    return NextResponse.json(
-      { error: "Failed to search participants" },
-      { status: 500 },
+    return RaftResponse.ok(
+      { success: true, participants: data ?? [] },
+      { headers: { "Cache-Control": "no-store" } },
     );
-  }
-
-  return NextResponse.json(
-    { success: true, participants: data ?? [] },
-    { headers: { "Cache-Control": "no-store" } },
-  );
-}
+  },
+  { admin: true },
+);
