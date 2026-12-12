@@ -1,4 +1,4 @@
-import { createSlice } from '@reduxjs/toolkit';
+import { createSlice } from "@reduxjs/toolkit";
 
 export interface UserData {
   name: string;
@@ -36,7 +36,7 @@ const initialState: UserState = {
 };
 
 const userSlice = createSlice({
-  name: 'user',
+  name: "user",
   initialState,
   reducers: {
     setUser(state, action) {
@@ -54,4 +54,4 @@ const userSlice = createSlice({
 });
 
 export const { setUser, clearUser, setLoading } = userSlice.actions;
-export default userSlice.reducer; 
+export default userSlice.reducer;

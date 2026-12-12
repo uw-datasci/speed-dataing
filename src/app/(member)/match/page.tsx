@@ -1,53 +1,56 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-"use client"
+"use client";
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect } from "react";
 import DisplayCard from "@/app/components/MatchDisplay";
 import Navbar from "@/app/components/Navbar";
 import Footer from "@/app/components/Footer";
-import axios from 'axios';
+import axios from "axios";
 
 export default function MatchPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [matchData, setMatchData] = useState<any>(null);
-  
+
   useEffect(() => {
     const fetchMatchData = async () => {
       try {
         setError(null);
         setLoading(true);
 
-        const response = await axios.get('/api/user/match');
+        const response = await axios.get("/api/user/match");
         const data = response.data;
 
         console.log(`[Match Page] Match data received:`, data);
-        
+
         if (data.success) {
           if (data.match) {
             setMatchData(data.match);
           } else {
-            setError('No match found yet. Please check back later!');
+            setError("No match found yet. Please check back later!");
           }
         } else {
-          setError(data.message || 'Failed to load match data');
+          setError(data.message || "Failed to load match data");
         }
-
       } catch (err: any) {
-        console.error('[Match Page] Error fetching match:', err);
-        
+        console.error("[Match Page] Error fetching match:", err);
+
         if (err.response?.status === 404) {
           // User not found in form responses
           const errorData = err.response.data;
           if (errorData.userEmail) {
-            setError(`You haven't submitted the form yet. Please submit the form first to get matched. (Your email: ${errorData.userEmail})`);
+            setError(
+              `You haven't submitted the form yet. Please submit the form first to get matched. (Your email: ${errorData.userEmail})`
+            );
           } else {
-            setError('You haven\'t submitted the form yet. Please submit the form first to get matched.');
+            setError(
+              "You haven't submitted the form yet. Please submit the form first to get matched."
+            );
           }
         } else if (err.response?.status === 401) {
-          setError('Please log in to view your matches');
+          setError("Please log in to view your matches");
         } else {
-          setError('Failed to load your match data. Please try again later.');
+          setError("Failed to load your match data. Please try again later.");
         }
       } finally {
         setLoading(false);
@@ -55,7 +58,7 @@ export default function MatchPage() {
     };
 
     fetchMatchData();
-  }, []); 
+  }, []);
 
   if (loading) {
     return (
@@ -78,8 +81,8 @@ export default function MatchPage() {
             <p className="mb-4">{error}</p>
             {error.includes("haven't submitted the form") && (
               <div className="mt-4">
-                <a 
-                  href="/survey" 
+                <a
+                  href="/survey"
                   className="bg-valentine-red text-white px-6 py-3 rounded-lg hover:bg-valentine-pink transition-colors inline-block"
                 >
                   Submit Form Now

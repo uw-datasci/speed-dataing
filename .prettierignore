@@ -1,0 +1,13 @@
+dist/
+node_modules/
+.next/
+.turbo/
+coverage/
+pnpm-lock.yaml
+pnpm-workspace.yaml
+.pnpm-store/
+db/migrations/
+.github/context/
+.claude/
+next-env.d.ts
+.infisical.json

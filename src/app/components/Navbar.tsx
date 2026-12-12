@@ -52,8 +52,7 @@ const Navbar = () => {
 
       <div className="absolute left-1/2 -translate-x-1/2 top-1/2 -translate-y-1/2">
         <span className="text-md md:text-2xl font-bold tracking-wide text-valentine-lightRed font-jakarta">
-          Speed <span className="text-valentine-red font-jakarta">Data</span>-ing
-          Social
+          Speed <span className="text-valentine-red font-jakarta">Data</span>-ing Social
         </span>
       </div>
 
@@ -151,4 +150,3 @@ const Navbar = () => {
 };
 
 export default Navbar;
-

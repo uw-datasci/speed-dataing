@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,200..800;1,200..800&display=swap');
+@import url("https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,200..800;1,200..800&display=swap");
 @import "tailwindcss";
 @source "./src/**/*.{js,ts,jsx,tsx,mdx}";
 
@@ -8,31 +8,31 @@
   --background: #ffffff;
   --foreground: #111111;
   --color-valentine-red: #374995;
-  --color-valentine-lightRed: #496AC7;
+  --color-valentine-lightRed: #496ac7;
   --color-valentine-pink: #5989fc;
-  --color-valentine-lightPink: #A6C3EA;
+  --color-valentine-lightPink: #a6c3ea;
   --color-valentine-darkPink: #374895;
-  --color-valentine-light: #E6EFFD;
+  --color-valentine-light: #e6effd;
   --color-theme-surface: #e1eaf8;
-  --color-theme-page-bg: #F0F4FF;
+  --color-theme-page-bg: #f0f4ff;
 }
 
 /* ── Valentine's (red/pink) theme ── */
 [data-theme="valentines"] {
   --background: #ffffff;
   --foreground: #111111;
-  --color-valentine-red: #FF1744;
-  --color-valentine-lightRed: #FF5252;
-  --color-valentine-pink: #FF4081;
-  --color-valentine-lightPink: #FF80AB;
-  --color-valentine-darkPink: #F50057;
-  --color-valentine-light: #FFE9EE;
+  --color-valentine-red: #ff1744;
+  --color-valentine-lightRed: #ff5252;
+  --color-valentine-pink: #ff4081;
+  --color-valentine-lightPink: #ff80ab;
+  --color-valentine-darkPink: #f50057;
+  --color-valentine-light: #ffe9ee;
   --color-theme-surface: #f5e2e3;
-  --color-theme-page-bg: #FFF7FA;
+  --color-theme-page-bg: #fff7fa;
 }
 
 @theme {
-  --font-plus-jakarta-sans: 'Plus Jakarta Sans', sans-serif;
+  --font-plus-jakarta-sans: "Plus Jakarta Sans", sans-serif;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
@@ -45,9 +45,9 @@
   --color-valentine-light: var(--color-valentine-light);
   --color-theme-surface: var(--color-theme-surface);
   --color-theme-page-bg: var(--color-theme-page-bg);
-  --color-grey1: #D1D5DB;
-  --color-grey2: #9CA3AF;
-  --color-women-pink: #FF4081;
+  --color-grey1: #d1d5db;
+  --color-grey2: #9ca3af;
+  --color-women-pink: #ff4081;
 }
 
 body {
@@ -168,7 +168,8 @@ body {
 .flap-leaf-bottom {
   transform-origin: center top;
   transform: rotateX(90deg);
-  animation: flap-rise 0.38s cubic-bezier(0.25, 0.68, 0.18, 1) calc(var(--flap-delay, 0ms) + 0.3s) forwards;
+  animation: flap-rise 0.38s cubic-bezier(0.25, 0.68, 0.18, 1)
+    calc(var(--flap-delay, 0ms) + 0.3s) forwards;
   z-index: 2;
 }
 

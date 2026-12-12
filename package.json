@@ -4,16 +4,33 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
+    "dev": "node scripts/with-secrets.js -- next dev",
     "build": "next build",
+    "build:local": "node scripts/with-secrets.js -- next build",
     "start": "next start",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
-    "test": "node --conditions=react-server --import tsx --test tests/*.test.ts"
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "node --conditions=react-server --import tsx --test tests/*.test.ts",
+    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build:local",
+    "migrate": "node scripts/migrate.js up",
+    "migrate:down": "node scripts/migrate.js down",
+    "migrate:check": "node scripts/migrate.js check",
+    "migrate:create": "node scripts/migrate.js create",
+    "prepare": "husky"
+  },
+  "lint-staged": {
+    "*.{ts,tsx}": [
+      "prettier --write",
+      "eslint --fix --no-warn-ignored"
+    ],
+    "*.{js,mjs,cjs,json,md,yml,yaml,css}": "prettier --write"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.8.0",
     "@huggingface/transformers": "^3.7.5",
+    "@neondatabase/serverless": "^1.2.2",
     "@reduxjs/toolkit": "^2.8.2",
     "@supabase/ssr": "^0.12.0",
     "@supabase/supabase-js": "^2.50.0",
@@ -42,8 +59,13 @@
     "@types/node": "^20.19.0",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
+    "db-migrate": "^0.11.14",
+    "db-migrate-pg": "^1.7.1",
     "eslint": "^9",
     "eslint-config-next": "16.5.1",
+    "husky": "^9.1.7",
+    "lint-staged": "^17.7.0",
+    "prettier": "^3.10.2",
     "tsx": "^4.23.15",
     "typescript": "^5.8.3"
   },

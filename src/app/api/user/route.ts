@@ -1,14 +1,16 @@
 import { RaftResponse } from "@uw-datasci/raft";
 import { withAuth } from "@/lib/auth/api";
-import { getProfileName } from "@/lib/auth/profile";
+import { getProfile, profileFullName } from "@/lib/auth/profile";
 
 export const GET = withAuth(async (_request, _context, user) => {
-  const name = (await getProfileName(user.id)) ?? user.email ?? "Member";
+  const profile = await getProfile(user.id);
+  const name = profileFullName(profile) ?? user.email ?? "Member";
 
   return RaftResponse.ok({
     id: user.id,
     name,
     email: user.email,
+    watIam: profile?.watIam ?? null,
     role: user.role,
     isAdmin: user.isAdmin,
   });

@@ -1,7 +1,8 @@
 import { RaftResponse } from "@uw-datasci/raft";
-import { supabase } from "@/lib/supabase";
+import { isPgError, PG_UNIQUE_VIOLATION, query, queryOne } from "@/lib/db";
 import { withAuth } from "@/lib/auth/api";
-import { dbFailure } from "@/lib/api/db-failure";
+import { getSessionState } from "@/lib/settings";
+import { isUuid } from "@/lib/sql";
 
 /*
  * Admin manual pairing. The request and response shapes follow the contract
@@ -10,174 +11,146 @@ import { dbFailure } from "@/lib/api/db-failure";
 
 export const dynamic = "force-dynamic";
 
-const ROUTE = "/api/admin/manual-pairs";
 const ALREADY_PAIRED = "One or both people are already assigned to a manual pair";
 
 type Participant = { id: string; name: string; email: string; pronouns: string | null };
 
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-function isUuid(value: unknown): value is string {
-  return typeof value === "string" && UUID_PATTERN.test(value);
+interface PairRow {
+  id: string;
+  created_at: Date;
+  p1_id: string;
+  p1_name: string | null;
+  p1_email: string | null;
+  p1_pronouns: string | null;
+  p2_id: string;
+  p2_name: string | null;
+  p2_email: string | null;
+  p2_pronouns: string | null;
 }
 
-function toParticipant(row: { id: string; name: string | null; email: string | null; pronouns: string | null }): Participant {
+const PAIR_SELECT = `
+  SELECT mp.id, mp.created_at,
+         a.id AS p1_id, a.name AS p1_name, a.email AS p1_email, a.pronouns AS p1_pronouns,
+         b.id AS p2_id, b.name AS p2_name, b.email AS p2_email, b.pronouns AS p2_pronouns
+    FROM manual_match_pairs mp
+    JOIN form_responses a ON a.id = mp.person1_id
+    JOIN form_responses b ON b.id = mp.person2_id`;
+
+function participant(
+  id: string,
+  name: string | null,
+  email: string | null,
+  pronouns: string | null
+): Participant {
+  return { id, name: name || "(no name)", email: email ?? "", pronouns: pronouns || null };
+}
+
+function toPair(row: PairRow) {
   return {
     id: row.id,
-    name: row.name || "(no name)",
-    email: row.email ?? "",
-    pronouns: row.pronouns || null,
+    created_at: row.created_at,
+    person1: participant(row.p1_id, row.p1_name, row.p1_email, row.p1_pronouns),
+    person2: participant(row.p2_id, row.p2_name, row.p2_email, row.p2_pronouns),
   };
-}
-
-function unknownParticipant(id: string): Participant {
-  return { id, name: "Unknown participant", email: "", pronouns: null };
 }
 
 /** Manual pairs can only change before matching starts, so the algorithm sees a fixed set. */
 async function ensurePairingWindow(): Promise<Response | null> {
-  const { data, error } = await supabase
-    .from("settings")
-    .select("value")
-    .eq("key", "session_state")
-    .single();
-
-  if (error) return dbFailure("Failed to check session state", error, ROUTE);
-
-  if (data.value !== "idle" && data.value !== "form_active") {
+  const state = await getSessionState();
+  if (state !== "idle" && state !== "form_active") {
     return RaftResponse.json(
       { error: "Manual pairs can only be changed before matching starts" },
       409
     );
   }
-
   return null;
 }
 
-async function fetchParticipants(ids: string[]) {
-  const { data, error } = await supabase
-    .from("form_responses")
-    .select("id, name, email, pronouns")
-    .in("id", ids);
-  return {
-    error,
-    byId: new Map((data ?? []).map((row) => [row.id, toParticipant(row)])),
-  };
-}
+export const GET = withAuth(
+  async () => {
+    const rows = await query<PairRow>(`${PAIR_SELECT} ORDER BY mp.created_at DESC`);
+    return RaftResponse.ok(
+      { success: true, pairs: rows.map(toPair) },
+      { headers: { "Cache-Control": "no-store" } }
+    );
+  },
+  { admin: true }
+);
 
-export const GET = withAuth(async () => {
-  const { data: pairs, error: pairsError } = await supabase
-    .from("manual_match_pairs")
-    .select("id, person1_id, person2_id, created_at")
-    .order("created_at", { ascending: false });
-
-  if (pairsError) return dbFailure("Failed to fetch manual pairs", pairsError, ROUTE);
-
-  const ids = Array.from(new Set((pairs ?? []).flatMap((p) => [p.person1_id, p.person2_id])));
-  let byId = new Map<string, Participant>();
-  if (ids.length > 0) {
-    const result = await fetchParticipants(ids);
-    if (result.error) return dbFailure("Failed to fetch paired participants", result.error, ROUTE);
-    byId = result.byId;
-  }
-
-  return RaftResponse.ok(
-    {
-      success: true,
-      pairs: (pairs ?? []).map((pair) => ({
-        id: pair.id,
-        created_at: pair.created_at,
-        person1: byId.get(pair.person1_id) ?? unknownParticipant(pair.person1_id),
-        person2: byId.get(pair.person2_id) ?? unknownParticipant(pair.person2_id),
-      })),
-    },
-    { headers: { "Cache-Control": "no-store" } }
-  );
-}, { admin: true });
-
-export const POST = withAuth(async (request) => {
-  let body: { person1_id?: unknown; person2_id?: unknown };
-  try {
-    body = await request.json();
-  } catch {
-    return RaftResponse.badRequest(undefined, "Two participants are required");
-  }
-
-  if (!isUuid(body.person1_id) || !isUuid(body.person2_id)) {
-    return RaftResponse.badRequest(undefined, "Two participants are required");
-  }
-  if (body.person1_id === body.person2_id) {
-    return RaftResponse.badRequest(undefined, "Choose two different people");
-  }
-
-  const pairingWindowError = await ensurePairingWindow();
-  if (pairingWindowError) return pairingWindowError;
-
-  // Stored in a fixed order so the unique index treats A+B and B+A as the same pair.
-  const ids = [body.person1_id, body.person2_id].sort();
-
-  const participants = await fetchParticipants(ids);
-  if (participants.error) return dbFailure("Failed to look up form responses", participants.error, ROUTE);
-  if (!participants.byId.has(ids[0]) || !participants.byId.has(ids[1])) {
-    return RaftResponse.notFound("Both people must have submitted the form before they can be paired");
-  }
-
-  const { data: existingPairs, error: existingPairsError } = await supabase
-    .from("manual_match_pairs")
-    .select("id")
-    .or(`person1_id.in.(${ids.join(",")}),person2_id.in.(${ids.join(",")})`);
-
-  if (existingPairsError) {
-    return dbFailure("Failed to check existing pair assignments", existingPairsError, ROUTE);
-  }
-  if (existingPairs?.length) {
-    return RaftResponse.json({ error: ALREADY_PAIRED }, 409);
-  }
-
-  const { data: pair, error: insertError } = await supabase
-    .from("manual_match_pairs")
-    .insert({ person1_id: ids[0], person2_id: ids[1] })
-    .select("id, person1_id, person2_id, created_at")
-    .single();
-
-  if (insertError) {
-    if (insertError.code === "23505") {
-      return RaftResponse.json({ error: ALREADY_PAIRED }, 409);
+export const POST = withAuth(
+  async (request) => {
+    let body: { person1_id?: unknown; person2_id?: unknown };
+    try {
+      body = await request.json();
+    } catch {
+      return RaftResponse.badRequest(undefined, "Two participants are required");
     }
-    return dbFailure("Failed to create manual pair", insertError, ROUTE);
-  }
 
-  return RaftResponse.ok({
-    success: true,
-    pair: {
-      id: pair.id,
-      created_at: pair.created_at,
-      person1: participants.byId.get(pair.person1_id)!,
-      person2: participants.byId.get(pair.person2_id)!,
-    },
-  });
-}, { admin: true });
+    if (!isUuid(body.person1_id) || !isUuid(body.person2_id)) {
+      return RaftResponse.badRequest(undefined, "Two participants are required");
+    }
+    if (body.person1_id === body.person2_id) {
+      return RaftResponse.badRequest(undefined, "Choose two different people");
+    }
 
-export const DELETE = withAuth(async (request) => {
-  const id = new URL(request.url).searchParams.get("id");
-  if (!isUuid(id)) {
-    return RaftResponse.badRequest(undefined, "Pair ID is required");
-  }
+    const pairingWindowError = await ensurePairingWindow();
+    if (pairingWindowError) return pairingWindowError;
 
-  const pairingWindowError = await ensurePairingWindow();
-  if (pairingWindowError) return pairingWindowError;
+    // Stored in a fixed order so A+B and B+A read the same.
+    const ids = [body.person1_id, body.person2_id].sort();
 
-  const { data, error } = await supabase
-    .from("manual_match_pairs")
-    .delete()
-    .eq("id", id)
-    .select("id")
-    .maybeSingle();
+    const found = await queryOne<{ n: number }>(
+      "SELECT count(*)::int AS n FROM form_responses WHERE id = ANY($1::uuid[]) AND NOT is_placeholder",
+      [ids]
+    );
+    if (found?.n !== 2) {
+      return RaftResponse.notFound(
+        "Both people must have submitted the form before they can be paired"
+      );
+    }
 
-  if (error) return dbFailure("Failed to remove manual pair", error, ROUTE);
-  if (!data) {
-    return RaftResponse.notFound("Manual pair not found");
-  }
+    const taken = await queryOne<{ id: string }>(
+      "SELECT id FROM manual_match_pairs WHERE person1_id = ANY($1::uuid[]) OR person2_id = ANY($1::uuid[]) LIMIT 1",
+      [ids]
+    );
+    if (taken) return RaftResponse.json({ error: ALREADY_PAIRED }, 409);
 
-  return RaftResponse.ok({ success: true });
-}, { admin: true });
+    let pairId: string;
+    try {
+      const inserted = await queryOne<{ id: string }>(
+        "INSERT INTO manual_match_pairs (person1_id, person2_id) VALUES ($1, $2) RETURNING id",
+        ids
+      );
+      pairId = inserted!.id;
+    } catch (error) {
+      if (isPgError(error, PG_UNIQUE_VIOLATION))
+        return RaftResponse.json({ error: ALREADY_PAIRED }, 409);
+      throw error;
+    }
+
+    const pair = await queryOne<PairRow>(`${PAIR_SELECT} WHERE mp.id = $1`, [pairId]);
+    return RaftResponse.ok({ success: true, pair: pair ? toPair(pair) : null });
+  },
+  { admin: true }
+);
+
+export const DELETE = withAuth(
+  async (request) => {
+    const id = new URL(request.url).searchParams.get("id");
+    if (!isUuid(id)) {
+      return RaftResponse.badRequest(undefined, "Pair ID is required");
+    }
+
+    const pairingWindowError = await ensurePairingWindow();
+    if (pairingWindowError) return pairingWindowError;
+
+    const deleted = await queryOne<{ id: string }>(
+      "DELETE FROM manual_match_pairs WHERE id = $1 RETURNING id",
+      [id]
+    );
+    if (!deleted) return RaftResponse.notFound("Manual pair not found");
+
+    return RaftResponse.ok({ success: true });
+  },
+  { admin: true }
+);

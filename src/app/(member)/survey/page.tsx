@@ -8,20 +8,17 @@ import { RootState } from "@/store/store";
 import Navbar from "@/app/components/Navbar";
 import Image from "next/image";
 import ThemedLogo from "@/app/components/ThemedLogo";
-import {
-  FaArrowUp,
-  FaSync,
-  FaHeart,
-  FaUsers,
-  FaVenusMars,
-} from "react-icons/fa";
+import { FaArrowUp, FaSync, FaHeart, FaUsers, FaVenusMars } from "react-icons/fa";
 import axios from "axios";
 import Footer from "@/app/components/Footer";
 
 const Page = () => {
-  const userEmail = useSelector(
-    (state: RootState) => state.user.data?.email || null
-  );
+  const userEmail = useSelector((state: RootState) => state.user.data?.email || null);
+  // Club-profile name from /api/user; it falls back to the email when no profile exists.
+  const profileName = useSelector((state: RootState) => {
+    const name = state.user.data?.name;
+    return name && name !== state.user.data?.email && name !== "Member" ? name : "";
+  });
   const [isFormActive, setIsFormActive] = useState<boolean | null>(null);
   const [sessionState, setSessionState] = useState<string>("idle");
   const [isLoading, setIsLoading] = useState(true);
@@ -60,9 +57,7 @@ const Page = () => {
     try {
       setIsCheckingSubmission(true);
       console.log("[Survey Page] Checking for existing submission...");
-      const response = await axios.get(
-        `/api/form-submit/check?email=${encodeURIComponent(userEmail)}`
-      );
+      const response = await axios.get("/api/form-submit/check");
 
       if (response.data.hasSubmitted) {
         console.log("[Survey Page] User has already submitted");
@@ -83,9 +78,7 @@ const Page = () => {
   // Check submission status immediately when user email becomes available
   useEffect(() => {
     if (userEmail) {
-      console.log(
-        "[Survey Page] User email available, checking submission status..."
-      );
+      console.log("[Survey Page] User email available, checking submission status...");
       checkExistingSubmission();
     }
   }, [userEmail, checkExistingSubmission]);
@@ -140,14 +133,7 @@ const Page = () => {
       });
 
       // Also try direct element access for textareas
-      const textareaFields = [
-        "career",
-        "friend_traits",
-        "self_desc",
-        "goal",
-        "fun",
-        "music",
-      ];
+      const textareaFields = ["career", "friend_traits", "self_desc", "goal", "fun", "music"];
       textareaFields.forEach((fieldName) => {
         const textarea = formElement.querySelector(
           `[name="${fieldName}"]`
@@ -162,12 +148,7 @@ const Page = () => {
       });
 
       // Check radio button values
-      const radioFields = [
-        "class_seat",
-        "evil_hobby",
-        "most_likely_to",
-        "caught_watching",
-      ];
+      const radioFields = ["class_seat", "evil_hobby", "most_likely_to", "caught_watching"];
       radioFields.forEach((fieldName) => {
         const radio = formElement.querySelector(
           `input[name="${fieldName}"]:checked`
@@ -188,62 +169,39 @@ const Page = () => {
       // Client-side validation
       const requiredFields = ["name", "email", "program", "year"];
       const missingFields = requiredFields.filter(
-        (field) =>
-          !formDataObject[field] ||
-          formDataObject[field].toString().trim() === ""
+        (field) => !formDataObject[field] || formDataObject[field].toString().trim() === ""
       );
 
       console.log("[Survey Page] Missing fields:", missingFields);
 
       if (missingFields.length > 0) {
-        setError(
-          `Please fill in all required fields: ${missingFields.join(", ")}`
-        );
+        setError(`Please fill in all required fields: ${missingFields.join(", ")}`);
         setIsSubmitting(false);
         return;
       }
 
       // Validate pronouns selection
-      if (
-        !formDataObject.pronouns ||
-        formDataObject.pronouns === "Select from the following"
-      ) {
+      if (!formDataObject.pronouns || formDataObject.pronouns === "Select from the following") {
         setError("Please select your pronouns");
         setIsSubmitting(false);
         return;
       }
 
       // Validate year length (max 2 characters as per database constraint)
-      if (
-        formDataObject.year &&
-        formDataObject.year.toString().trim().length > 2
-      ) {
+      if (formDataObject.year && formDataObject.year.toString().trim().length > 2) {
         setError('Year must be 2 characters or less (e.g., "2A", "3B")');
         setIsSubmitting(false);
         return;
       }
 
       // Validate text field lengths (max 500 characters as per database constraints)
-      const textFields = [
-        "career",
-        "friend_traits",
-        "self_desc",
-        "goal",
-        "fun",
-        "music",
-      ];
+      const textFields = ["career", "friend_traits", "self_desc", "goal", "fun", "music"];
       const longFields = textFields.filter(
-        (field) =>
-          formDataObject[field] &&
-          formDataObject[field].toString().trim().length > 500
+        (field) => formDataObject[field] && formDataObject[field].toString().trim().length > 500
       );
 
       if (longFields.length > 0) {
-        setError(
-          `Please keep your responses under 500 characters: ${longFields.join(
-            ", "
-          )}`
-        );
+        setError(`Please keep your responses under 500 characters: ${longFields.join(", ")}`);
         setIsSubmitting(false);
         return;
       }
@@ -254,10 +212,7 @@ const Page = () => {
       const response = await axios.post("/api/form-submit", formDataObject);
 
       if (response.data.success) {
-        console.log(
-          "[Survey Page] Form submitted successfully:",
-          response.data
-        );
+        console.log("[Survey Page] Form submitted successfully:", response.data);
         setSubmitSuccess(true);
         setHasSubmitted(true);
         // Redirect to success page or show success message
@@ -273,9 +228,7 @@ const Page = () => {
       if (error.response?.data?.error) {
         errorMessage = error.response.data.error;
         if (error.response.data.missingFields) {
-          errorMessage += ` Missing: ${error.response.data.missingFields.join(
-            ", "
-          )}`;
+          errorMessage += ` Missing: ${error.response.data.missingFields.join(", ")}`;
         }
       }
 
@@ -327,12 +280,12 @@ const Page = () => {
             hasSubmitted
               ? "bg-valentine-light border-valentine-lightRed text-valentine-red"
               : sessionState === "form_active"
-              ? "bg-valentine-light border-valentine-lightRed text-valentine-red"
-              : sessionState === "matching_in_progress"
-              ? "bg-valentine-light border-valentine-lightRed text-valentine-red"
-              : sessionState === "matches_released"
-              ? "bg-valentine-light border-valentine-lightRed text-valentine-red"
-              : "bg-valentine-light border-valentine-lightRed text-valentine-red"
+                ? "bg-valentine-light border-valentine-lightRed text-valentine-red"
+                : sessionState === "matching_in_progress"
+                  ? "bg-valentine-light border-valentine-lightRed text-valentine-red"
+                  : sessionState === "matches_released"
+                    ? "bg-valentine-light border-valentine-lightRed text-valentine-red"
+                    : "bg-valentine-light border-valentine-lightRed text-valentine-red"
           }`}
         >
           <div className="flex items-center justify-between">
@@ -354,14 +307,14 @@ const Page = () => {
                 {hasSubmitted
                   ? "Already Submitted"
                   : isCheckingSubmission
-                  ? "Checking Submission Status"
-                  : sessionState === "form_active"
-                  ? "Form is active"
-                  : sessionState === "matching_in_progress"
-                  ? "Matching in Progress"
-                  : sessionState === "matches_released"
-                  ? "Matches Released"
-                  : "Form is Locked"}
+                    ? "Checking Submission Status"
+                    : sessionState === "form_active"
+                      ? "Form is active"
+                      : sessionState === "matching_in_progress"
+                        ? "Matching in Progress"
+                        : sessionState === "matches_released"
+                          ? "Matches Released"
+                          : "Form is Locked"}
               </span>
             </div>
             <button
@@ -377,22 +330,18 @@ const Page = () => {
             {hasSubmitted
               ? "You have already submitted your survey response. Thank you for participating!"
               : isCheckingSubmission
-              ? "Checking if you have already submitted a response..."
-              : sessionState === "form_active"
-              ? ""
-              : sessionState === "matching_in_progress"
-              ? "The matching algorithm is currently running. Please wait for matches to be released."
-              : sessionState === "matches_released"
-              ? "Matches have been released! Check your dashboard to see your matches."
-              : "Please wait for the session to begin. The form will be unlocked by administrators."}
+                ? "Checking if you have already submitted a response..."
+                : sessionState === "form_active"
+                  ? ""
+                  : sessionState === "matching_in_progress"
+                    ? "The matching algorithm is currently running. Please wait for matches to be released."
+                    : sessionState === "matches_released"
+                      ? "Matches have been released! Check your dashboard to see your matches."
+                      : "Please wait for the session to begin. The form will be unlocked by administrators."}
           </p>
         </div>
 
-        <form
-          onSubmit={handleSubmit}
-          ref={formRef}
-          className="flex flex-col gap-8"
-        >
+        <form onSubmit={handleSubmit} ref={formRef} className="flex flex-col gap-8">
           {/* Error Display */}
           {error && (
             <div className="p-4 rounded-lg border-2 border-red-300 bg-red-50 text-red-800">
@@ -417,9 +366,7 @@ const Page = () => {
           {isCheckingSubmission && (
             <div className="p-4 rounded-lg border-2 border-gray-300 bg-gray-50 text-gray-800">
               <div className="flex items-center gap-2">
-                <span className="font-medium">
-                  Checking submission status...
-                </span>
+                <span className="font-medium">Checking submission status...</span>
               </div>
             </div>
           )}
@@ -436,8 +383,11 @@ const Page = () => {
                     Your Name <span className="text-red-500">*</span>
                   </label>
                   <input
+                    // Remount once the profile loads so the prefill applies; still editable for a preferred name.
+                    key={profileName}
                     type="text"
                     name="name"
+                    defaultValue={profileName}
                     placeholder="First and Last Name"
                     required
                     disabled={hasSubmitted}
@@ -473,9 +423,7 @@ const Page = () => {
 
               <div className="flex flex-col gap-4 mt-4">
                 <div className="flex flex-col w-full">
-                  <label className="mb-1 text-valentine-red font-jakarta">
-                    DSC Email
-                  </label>
+                  <label className="mb-1 text-valentine-red font-jakarta">DSC Email</label>
                   {userEmail ? (
                     <input
                       type="email"
@@ -506,7 +454,9 @@ const Page = () => {
                       : "What is your sexuality?"}
                   </p>
                   <p className="text-xs italic text-valentine-red opacity-75 mb-3">
-                    ***Note: We will prioritize your matching preference, however you might not be matched with someone of your selected preference, but you can always make a new friend!
+                    ***Note: We will prioritize your matching preference, however you might not
+                    be matched with someone of your selected preference, but you can always make
+                    a new friend!
                   </p>
 
                   <div className="flex flex-col gap-3">
@@ -568,9 +518,7 @@ const Page = () => {
                         <div className="flex items-start gap-3 flex-1">
                           <div className="text-2xl mt-0.5">{icon}</div>
                           <div className="flex flex-col">
-                            <span className="text-valentine-red font-semibold">
-                              {label}
-                            </span>
+                            <span className="text-valentine-red font-semibold">{label}</span>
                             <span className="text-sm text-valentine-red opacity-60">
                               {description}
                             </span>
@@ -598,9 +546,7 @@ const Page = () => {
                 <div className="flex flex-col w-full">
                   <label className="mb-1 text-valentine-red font-jakarta">
                     Year <span className="text-red-500">*</span>{" "}
-                    <span className="text-sm text-grey2">
-                      (max 2 chars)
-                    </span>
+                    <span className="text-sm text-grey2">(max 2 chars)</span>
                   </label>
                   <input
                     type="text"
@@ -615,8 +561,7 @@ const Page = () => {
 
                 <div className="flex flex-col w-full">
                   <label className="mb-1 text-valentine-red font-jakarta">
-                    Social Media Links{" "}
-                    <span className="text-sm text-grey2">(optional)</span>
+                    Social Media Links <span className="text-sm text-grey2">(optional)</span>
                   </label>
                   <input
                     type="text"
@@ -657,10 +602,7 @@ const Page = () => {
                   },
                 ].map((q, index) => (
                   <div key={index} className="flex flex-col">
-                    <label
-                      htmlFor={q.name}
-                      className="mb-1 text-valentine-red font-jakarta"
-                    >
+                    <label htmlFor={q.name} className="mb-1 text-valentine-red font-jakarta">
                       {q.label}
                     </label>
                     <div className="relative">
@@ -675,9 +617,7 @@ const Page = () => {
                         onChange={(e) => {
                           const charCount = e.target.value.length;
                           const counter =
-                            e.target.parentElement?.querySelector(
-                              ".char-counter"
-                            );
+                            e.target.parentElement?.querySelector(".char-counter");
                           if (counter) {
                             counter.textContent = `${charCount}/500`;
                             if (charCount > 450) {
@@ -702,9 +642,7 @@ const Page = () => {
               <div className="flex flex-col gap-8 mt-12">
                 {/* Question 1 */}
                 <div>
-                  <p className="text-valentine-red font-jakarta mb-2">
-                    In class, I...
-                  </p>
+                  <p className="text-valentine-red font-jakarta mb-2">In class, I...</p>
                   {[
                     {
                       value: "a",
@@ -774,9 +712,7 @@ const Page = () => {
 
                 {/* Question 3 */}
                 <div>
-                  <p className="text-valentine-red font-jakarta mb-2">
-                    I am most likely to...
-                  </p>
+                  <p className="text-valentine-red font-jakarta mb-2">I am most likely to...</p>
                   {[
                     {
                       value: "a",
@@ -820,8 +756,7 @@ const Page = () => {
                     { value: "c", label: "How to recover from a bad exam" },
                     {
                       value: "d",
-                      label:
-                        "Can 100,000 Elephants defeat 1 MILLION Ostriches?",
+                      label: "Can 100,000 Elephants defeat 1 MILLION Ostriches?",
                     },
                     {
                       value: "e",
@@ -848,13 +783,9 @@ const Page = () => {
               {/* Submit Button */}
               <button
                 type="submit"
-                disabled={
-                  sessionState !== "form_active" || isSubmitting || hasSubmitted
-                }
+                disabled={sessionState !== "form_active" || isSubmitting || hasSubmitted}
                 onClick={() => {
-                  console.log(
-                    "[Survey Page] Submit button clicked via onClick!"
-                  );
+                  console.log("[Survey Page] Submit button clicked via onClick!");
                   console.log("[Survey Page] Form ref:", formRef.current);
                   console.log("[Survey Page] Session state:", sessionState);
                   console.log("[Survey Page] Is submitting:", isSubmitting);
@@ -867,9 +798,7 @@ const Page = () => {
                     !isSubmitting &&
                     !hasSubmitted
                   ) {
-                    console.log(
-                      "[Survey Page] Attempting manual form submission..."
-                    );
+                    console.log("[Survey Page] Attempting manual form submission...");
                     // Trigger form submission manually
                     const submitEvent = new Event("submit", {
                       bubbles: true,
@@ -879,9 +808,7 @@ const Page = () => {
                   }
                 }}
                 className={`py-3 px-6 rounded-full w-full text-lg font-jakarta transition-colors ${
-                  sessionState === "form_active" &&
-                  !isSubmitting &&
-                  !hasSubmitted
+                  sessionState === "form_active" && !isSubmitting && !hasSubmitted
                     ? "bg-valentine-pink hover:bg-valentine-red text-white cursor-pointer"
                     : "bg-gray-400 text-gray-600 cursor-not-allowed"
                 }`}
@@ -889,12 +816,12 @@ const Page = () => {
                 {isSubmitting
                   ? "Submitting..."
                   : sessionState === "form_active"
-                  ? "Submit Survey"
-                  : sessionState === "matching_in_progress"
-                  ? "Matching in Progress..."
-                  : sessionState === "matches_released"
-                  ? "Matches Released"
-                  : "Form is Locked"}
+                    ? "Submit Survey"
+                    : sessionState === "matching_in_progress"
+                      ? "Matching in Progress..."
+                      : sessionState === "matches_released"
+                        ? "Matches Released"
+                        : "Form is Locked"}
               </button>
             </>
           )}
@@ -924,8 +851,7 @@ const Page = () => {
                 <p className="text-valentine-red opacity-75">
                   Thank you for participating in Speed Dataing!
                   <br />
-                  Your responses have been recorded and will be used for
-                  matching.
+                  Your responses have been recorded and will be used for matching.
                 </p>
               </div>
               <div className="flex gap-4 mt-4">

@@ -30,10 +30,7 @@ export default function UserDashboard() {
       setIsrefreshing(true);
       const response = await axios.get("/api/form-status");
       setSessionState(response.data.sessionState || "idle");
-      console.log(
-        "[User Dashboard] Session state:",
-        response.data.sessionState
-      );
+      console.log("[User Dashboard] Session state:", response.data.sessionState);
     } catch (error) {
       console.error("[User Dashboard] Error checking session state:", error);
       setSessionState("idle");
@@ -75,10 +72,10 @@ export default function UserDashboard() {
       })
       .catch((error) => {
         console.error("[User Dashboard] Failed to load next-round opt-in:", error);
-        const message = axios.isAxiosError(error) &&
-          typeof error.response?.data?.error === "string"
-          ? error.response.data.error
-          : "Could not load your next-round opt-in status.";
+        const message =
+          axios.isAxiosError(error) && typeof error.response?.data?.error === "string"
+            ? error.response.data.error
+            : "Could not load your next-round opt-in status.";
         if (!cancelled) setOptInError(message);
       });
 
@@ -95,10 +92,10 @@ export default function UserDashboard() {
       setNextRoundStatus({ hasResponse: true, optedIn: data.optedIn });
     } catch (error) {
       console.error("[User Dashboard] Failed to opt in to next round:", error);
-      const message = axios.isAxiosError(error) &&
-        typeof error.response?.data?.error === "string"
-        ? error.response.data.error
-        : "Could not save your choice. Please try again.";
+      const message =
+        axios.isAxiosError(error) && typeof error.response?.data?.error === "string"
+          ? error.response.data.error
+          : "Could not save your choice. Please try again.";
       setOptInError(message);
     } finally {
       setIsOptingIn(false);
@@ -125,8 +122,8 @@ export default function UserDashboard() {
           sessionState === "idle"
             ? "not started"
             : sessionState === "matching_in_progress"
-            ? "locked while matching is in progress"
-            : "locked"
+              ? "locked while matching is in progress"
+              : "locked"
         }. Please wait for the session to begin.`
       );
     }
@@ -146,30 +143,22 @@ export default function UserDashboard() {
     <div className="w-screen p-6 lg:p-16 bg-valentine-light rounded-t-4xl">
       <header>
         <h1 className="text-xl text-center font-semibold py-5 lg:text-6xl mt-1 text-valentine-pink lg:pb-3 px-8">
-          Ready to meet the <span className="text-valentine-red">match</span> of your
-          life, <span className="font-bold animate-pulse">{userName}</span>?
+          Ready to meet the <span className="text-valentine-red">match</span> of your life,{" "}
+          <span className="font-bold animate-pulse">{userName}</span>?
         </h1>
         <button
           onClick={checkSessionState}
           disabled={isrefreshing}
           className="text-sm text-valentine-lightPink hover:text-valentine-red transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed flex items-center mx-auto mt-2"
         >
-          <FaSync
-            className={`inline-block mr-2 ${
-              isrefreshing ? "animate-spin" : ""
-            }`}
-          />
+          <FaSync className={`inline-block mr-2 ${isrefreshing ? "animate-spin" : ""}`} />
           {isrefreshing ? "refreshing..." : "refresh"}
         </button>
       </header>
 
       <main className="mt-4 lg:mt-8 grid grid-cols-2 gap-4 lg:gap-8 max-w-4xl mx-auto">
         <div className="flex justify-center">
-          <CardButton
-            type={buttonType}
-            onClick={handleFormClick}
-            disabled={!isFormClickable}
-          />
+          <CardButton type={buttonType} onClick={handleFormClick} disabled={!isFormClickable} />
         </div>
         <div className="flex justify-center">
           <CardButton
@@ -180,8 +169,7 @@ export default function UserDashboard() {
         </div>
       </main>
 
-      {sessionState === "matches_released" &&
-        (nextRoundStatus?.hasResponse || optInError) && (
+      {sessionState === "matches_released" && (nextRoundStatus?.hasResponse || optInError) && (
         <section className="mt-8 mx-auto max-w-4xl rounded-2xl bg-gradient-to-br from-white to-[#E6EFFD] p-6 shadow-lg sm:p-8">
           {nextRoundStatus?.hasResponse && (
             <div className="flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
@@ -190,8 +178,8 @@ export default function UserDashboard() {
                   Next round opt-in
                 </h2>
                 <p className="mt-2 text-sm leading-relaxed text-valentine-red/80 sm:text-base">
-                  Keep your response available for matching next round. You can
-                  change your choice any time before this round resets.
+                  Keep your response available for matching next round. You can change your
+                  choice any time before this round resets.
                 </p>
               </div>
               <button
@@ -202,12 +190,12 @@ export default function UserDashboard() {
                 onClick={() => handleNextRoundOptInChange(!nextRoundStatus.optedIn)}
                 disabled={isOptingIn}
                 className={`relative inline-flex h-12 w-24 shrink-0 items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-valentine-red/30 disabled:cursor-not-allowed disabled:opacity-60 ${
-                    nextRoundStatus.optedIn ? "bg-valentine-red" : "bg-gray-400"
-                  }`}
-                >
-                  <span
-                    className={`z-10 inline-block h-9 w-9 transform rounded-full bg-white shadow-md transition-transform ${
-                      nextRoundStatus.optedIn ? "translate-x-[3.25rem]" : "translate-x-1"
+                  nextRoundStatus.optedIn ? "bg-valentine-red" : "bg-gray-400"
+                }`}
+              >
+                <span
+                  className={`z-10 inline-block h-9 w-9 transform rounded-full bg-white shadow-md transition-transform ${
+                    nextRoundStatus.optedIn ? "translate-x-[3.25rem]" : "translate-x-1"
                   }`}
                 />
               </button>
@@ -228,14 +216,10 @@ export default function UserDashboard() {
 
       <div className="mt-8 lg:mt-12 flex flex-col items-center">
         <h2 className="text-lg lg:text-3xl font-semibold text-valentine-red mb-4">
-          {sessionState === "matches_released"
-            ? "your matches"
-            : "Current session status"}
+          {sessionState === "matches_released" ? "your matches" : "Current session status"}
         </h2>
 
-        <MatchComponent
-          isViewMatch={sessionState === "matches_released" ? true : false}
-        />
+        <MatchComponent isViewMatch={sessionState === "matches_released" ? true : false} />
       </div>
 
       <button

@@ -75,6 +75,13 @@ const AdminPage = () => {
   const [savingTheme, setSavingTheme] = useState(false);
   const [resetConfirm, setResetConfirm] = useState<{ count: number | null } | null>(null);
   const [resetting, setResetting] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [wipeOpen, setWipeOpen] = useState(false);
+  const [wipeText, setWipeText] = useState("");
+  const [wiping, setWiping] = useState(false);
+  const [totalResponses, setTotalResponses] = useState<number | null>(null);
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   useEffect(() => {
     fetchStats();
@@ -99,7 +106,7 @@ const AdminPage = () => {
     page = 1,
     search = searchTerm,
     sort = sortBy,
-    order = sortOrder,
+    order = sortOrder
   ) => {
     setLoadingResponses(true);
     try {
@@ -140,6 +147,9 @@ const AdminPage = () => {
       if (response.data.success) {
         // Convert single setting to array format for compatibility
         setSettings([response.data.setting]);
+        setTotalResponses(
+          typeof response.data.totalResponses === "number" ? response.data.totalResponses : null
+        );
         console.log("[Admin Page] Settings fetched:", response.data.setting);
       }
     } catch (error) {
@@ -205,18 +215,48 @@ const AdminPage = () => {
       return;
     }
 
+    setActionError(null);
     try {
-      console.log("[Admin Page] Executing action:", action);
-
       const response = await axios.put("/api/admin/settings", { action, confirmDelete });
 
       if (response.data.success) {
-        // refresh settings from the database to get the latest state
-        await fetchSettings();
-        console.log("[Admin Page] Action executed successfully:", response.data);
+        // Reset and release change responses and history, so refresh everything shown.
+        await Promise.all([fetchSettings(), fetchStats(), fetchResponses(1)]);
       }
-    } catch (error) {
+    } catch (error: any) {
       console.error("[Admin Page] Error executing action:", error);
+      // The server refuses out-of-order steps (409) with a readable reason.
+      setActionError(error.response?.data?.error || "Action failed");
+      await fetchSettings();
+    }
+  };
+
+  const confirmWipe = async () => {
+    setWiping(true);
+    setActionError(null);
+    try {
+      await axios.put("/api/admin/settings", { action: "wipe", confirmText: wipeText });
+      setWipeOpen(false);
+      setWipeText("");
+      await Promise.all([fetchSettings(), fetchStats(), fetchResponses(1)]);
+    } catch (error: any) {
+      setActionError(error.response?.data?.error || "Wipe failed");
+    } finally {
+      setWiping(false);
+    }
+  };
+
+  const deleteResponse = async (id: string) => {
+    setDeletingId(id);
+    setActionError(null);
+    try {
+      await axios.delete(`/api/admin/responses/${encodeURIComponent(id)}`);
+      setPendingDeleteId(null);
+      await Promise.all([fetchResponses(currentPage), fetchStats(), fetchSettings()]);
+    } catch (error: any) {
+      setActionError(error.response?.data?.error || "Could not delete the response");
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -247,7 +287,7 @@ const AdminPage = () => {
     } catch (error: any) {
       console.error("[Admin Page] Error running matching algorithm:", error);
       alert(
-        `Error running matching algorithm: ${error.response?.data?.error || error.message}`,
+        `Error running matching algorithm: ${error.response?.data?.error || error.message}`
       );
     } finally {
       setRunningMatching(false);
@@ -549,7 +589,8 @@ const AdminPage = () => {
                         : `This permanently deletes ${resetConfirm.count} response${
                             resetConfirm.count === 1 ? "" : "s"
                           } that did not opt in to the next round.`}{" "}
-                      Any manual pairs are cleared too. This cannot be undone.
+                      Current matches and manual pairs are cleared too; match history is kept.
+                      This cannot be undone.
                     </p>
                     <div className="mt-3 flex justify-end gap-2">
                       <button
@@ -569,6 +610,28 @@ const AdminPage = () => {
                         {resetting ? "Resetting..." : "Delete and reset"}
                       </button>
                     </div>
+                  </div>
+                )}
+
+                {actionError && (
+                  <p role="alert" className="mt-4 text-center text-sm text-red-700">
+                    {actionError}
+                  </p>
+                )}
+
+                {/* Abort an unreleased round without touching responses */}
+                {(getSessionState() === "form_active" ||
+                  getSessionState() === "matching_in_progress") && (
+                  <div className="mt-3 flex justify-center">
+                    <button
+                      type="button"
+                      onClick={() => toggleSetting("reset")}
+                      disabled={loadingSettings}
+                      className="text-sm text-gray-600 underline hover:text-gray-900 disabled:opacity-50"
+                    >
+                      Cancel round and return to idle (keeps responses, clears matches and
+                      manual pairs)
+                    </button>
                   </div>
                 )}
 
@@ -598,6 +661,65 @@ const AdminPage = () => {
                     </button>
                   </div>
                 )}
+
+                {getSessionState() === "matching_in_progress" && (
+                  <p className="mt-2 text-center text-xs text-gray-500">
+                    You can re-run matching until you release; match history is saved on
+                    release.
+                  </p>
+                )}
+
+                {/* Danger zone - full wipe for a new season */}
+                <div className="mt-6 rounded-lg border border-red-200 p-4">
+                  <h4 className="font-medium text-red-800">Delete all responses</h4>
+                  <p className="mt-1 text-sm text-gray-600">
+                    Removes every response
+                    {totalResponses !== null ? ` (${totalResponses})` : ""}, including
+                    next-round opt-ins, plus current matches and manual pairs, and returns to
+                    idle. Past match history is kept so people are never re-paired.
+                  </p>
+                  {!wipeOpen ? (
+                    <button
+                      type="button"
+                      onClick={() => setWipeOpen(true)}
+                      className="mt-3 px-4 py-2 rounded-lg border border-red-300 text-red-700 hover:bg-red-50"
+                    >
+                      Delete all responses…
+                    </button>
+                  ) : (
+                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                      <label htmlFor="wipe-confirm" className="text-sm text-gray-700">
+                        Type <span className="font-mono font-semibold">WIPE</span> to confirm:
+                      </label>
+                      <input
+                        id="wipe-confirm"
+                        value={wipeText}
+                        onChange={(e) => setWipeText(e.target.value)}
+                        autoComplete="off"
+                        className="px-3 py-1 border border-gray-300 rounded"
+                      />
+                      <button
+                        type="button"
+                        onClick={confirmWipe}
+                        disabled={wiping || wipeText !== "WIPE"}
+                        className="px-4 py-2 rounded-lg bg-red-600 text-white hover:bg-red-700 disabled:opacity-50"
+                      >
+                        {wiping ? "Deleting..." : "Delete everything"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setWipeOpen(false);
+                          setWipeText("");
+                        }}
+                        disabled={wiping}
+                        className="px-4 py-2 rounded-lg border border-gray-300 bg-white text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  )}
+                </div>
 
                 {/* State Flow Indicator */}
                 <div className="mt-6">
@@ -850,21 +972,46 @@ const AdminPage = () => {
                                 >
                                   <FaEye />
                                 </button>
-                                <button
-                                  className="text-red-500 hover:text-red-700"
-                                  onClick={() => {
-                                    console.log("Delete response:", response.id);
-                                    // Add delete functionality here
-                                  }}
-                                >
-                                  <FaTrash />
-                                </button>
+                                {pendingDeleteId === response.id ? (
+                                  <span className="inline-flex items-center gap-2">
+                                    <span className="text-gray-700">Delete?</span>
+                                    <button
+                                      className="text-red-600 hover:text-red-800 disabled:opacity-50"
+                                      onClick={() => deleteResponse(response.id)}
+                                      disabled={deletingId === response.id}
+                                    >
+                                      {deletingId === response.id ? "Deleting..." : "Yes"}
+                                    </button>
+                                    <button
+                                      className="text-gray-500 hover:text-gray-700"
+                                      onClick={() => setPendingDeleteId(null)}
+                                      disabled={deletingId === response.id}
+                                    >
+                                      No
+                                    </button>
+                                  </span>
+                                ) : (
+                                  <button
+                                    className="text-red-500 hover:text-red-700"
+                                    aria-label={`Delete response from ${response.name || response.email || "participant"}`}
+                                    title="Delete this response (also removes their manual pair and current match)"
+                                    onClick={() => setPendingDeleteId(response.id)}
+                                  >
+                                    <FaTrash />
+                                  </button>
+                                )}
                               </td>
                             </tr>
                           ))}
                         </tbody>
                       </table>
                     </div>
+
+                    {activeTab === "responses" && actionError && (
+                      <p role="alert" className="px-6 py-3 text-sm text-red-700">
+                        {actionError}
+                      </p>
+                    )}
 
                     {/* Pagination */}
                     {pagination && pagination.totalPages > 1 && (
@@ -874,7 +1021,7 @@ const AdminPage = () => {
                             Showing {(pagination.currentPage - 1) * pagination.limit + 1} to{" "}
                             {Math.min(
                               pagination.currentPage * pagination.limit,
-                              pagination.totalCount,
+                              pagination.totalCount
                             )}{" "}
                             of {pagination.totalCount} results
                           </div>

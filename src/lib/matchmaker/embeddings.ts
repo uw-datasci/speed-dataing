@@ -1,12 +1,10 @@
-import dotenv from "dotenv";
-import { supabase } from "../supabase"; // supabase tables
-import { v4 as uuidv4 } from "uuid"; // generating uuids
+import { query, type Queryable } from "../db"; // Neon tables
 import { cosineSimilarity } from "./similarity"; // vector comparisons
 import { getMCAnswer } from "./multipleChoiceMap"; // multiple choice answers
 import { embedText, EMBEDDING_DIM } from "./embedder"; // local sentence-transformers embeddings
 import type { Match } from "./types";
 
-dotenv.config();
+const defaultDb: Queryable = { query };
 
 interface Participant {
   // Primary key in form_responses
@@ -37,12 +35,21 @@ interface Participant {
   vector_embedding?: number[];
 }
 
+/** The fields matching reads for each participant. */
+interface ParticipantRow {
+  id: string;
+  user_id: string | null;
+  email: string;
+  vector_embedding: number[];
+  pronouns: string;
+  intention: number;
+}
+
 // HARD-CODED odd participant to be pushed to form_responses if there is an odd number of participants.
 // Each term, change the NAME of the participant to some exec who is going to be at the event.
-// They will be matched with the (2k+1)th person.
-const oddId = uuidv4();
-const odd_participant: Participant = {
-  id: oddId,
+// They will be matched with the (2k+1)th person. Stored with is_placeholder = true and no SSO
+// user_id: never counted, never archived to previous_matches, and removed when the round resets.
+const odd_participant: Omit<Participant, "id"> = {
   email: "z95xie@uwaterloo.ca",
   name: "Molly Xie",
   pronouns: "She/Her",
@@ -62,53 +69,24 @@ const odd_participant: Participant = {
   // No hard-coded vector needed; computed like any other participant since embeddings are now free.
 };
 
-/** Emails identify people across rounds, so compare them case-insensitively. */
-function normalizeEmail(email: string | null | undefined): string {
-  return (email ?? "").trim().toLowerCase();
-}
-
-/**
- * Deletes all rows from curr_matches table.
- */
-export async function clearCurrMatchesTable() {
-  const { error } = await supabase.from("curr_matches").delete().not("person1_id", "is", null); // delete every row where person1_id is not null
-
-  if (error) {
-    console.error("Failed to clear curr_matches table:", error);
-    process.exit(1);
-  }
-
-  console.log("Deleted all rows from curr_matches table.");
-}
-
 /**
  * FETCHES EVERY ROW OF form_responses.
- * IF THE vector_embeddings COLUMN IS NOT ALREADY POPULATED WITH A VALID numeric[],
+ * IF THE vector_embedding COLUMN IS NOT ALREADY POPULATED WITH A VECTOR OF THE CURRENT MODEL'S SIZE,
  * GENERATE THE VECTOR EMBEDDING USING A LOCAL sentence-transformers MODEL.
- * IF THERE IS AN ODD NUMBER OF PEOPLE, PUSH odd_participant TO THE TABLE IF NOT ALREADY THERE.
+ * ALL NEW VECTORS ARE SAVED IN ONE STATEMENT.
  */
-export async function updateFormResponsesTableWithVectorEmbeddings() {
-  // fetch every row
-  const { data: rows, error: fetchErr } = await supabase.from("form_responses").select("*");
-  if (fetchErr) throw fetchErr;
-  if (!rows) return;
+export async function updateFormResponsesTableWithVectorEmbeddings(db: Queryable = defaultDb) {
+  const rows = await db.query<Participant>(
+    `SELECT id, program, year, career, friend_traits, self_desc, goal, fun, music,
+            class_seat, evil_hobby, most_likely_to, caught_watching, vector_embedding
+       FROM form_responses`
+  );
 
-  for (const row of rows) {
-    // for each row, build participant structure
-
+  const ids: string[] = [];
+  const vectors: string[] = [];
+  for (const p of rows) {
     // Skip only if the embedding is present and matches the current model's dimension (stale-model vectors get regenerated).
-    if (row.vector_embedding && row.vector_embedding.length === EMBEDDING_DIM) {
-      console.log(`Vector for ${row.id} already exists, skipping.`);
-      continue;
-    }
-
-    const p: Participant = {
-      ...row,
-      class_seat: row.class_seat,
-      evil_hobby: row.evil_hobby,
-      most_likely_to: row.most_likely_to,
-      caught_watching: row.caught_watching,
-    };
+    if (p.vector_embedding && p.vector_embedding.length === EMBEDDING_DIM) continue;
 
     const textForEmbed = [
       // concatenate everything for embedding input
@@ -126,80 +104,92 @@ export async function updateFormResponsesTableWithVectorEmbeddings() {
       getMCAnswer("caught_watching", p.caught_watching),
     ].join(" • "); // separator for each field
 
-    const vector = await embedText(textForEmbed); // create vector embedding locally
-
-    const { error: updErr } = await supabase
-      .from("form_responses")
-      .update({ vector_embedding: vector }) // insert into supabase the vector_embedding
-      .eq("id", p.id);
-
-    if (updErr) {
-      console.error(`Failed to update embedding for ${p.id}:`, updErr);
-    } else {
-      console.log(`Updated embedding for ${p.id}`);
-    }
+    ids.push(p.id);
+    // Postgres array literal; cast to float8[] per row below.
+    vectors.push(`{${(await embedText(textForEmbed)).join(",")}}`);
   }
+
+  if (ids.length === 0) {
+    console.log("All participants already have embeddings.");
+    return;
+  }
+
+  await db.query(
+    `UPDATE form_responses r
+        SET vector_embedding = v.vec::float8[]
+       FROM unnest($1::uuid[], $2::text[]) AS v(id, vec)
+      WHERE r.id = v.id`,
+    [ids, vectors]
+  );
+  console.log(`Saved ${ids.length} new embeddings.`);
 }
 
 /**
- * If the array has odd length:
- * - If the odd_participant is there, remove them to make the length even.
- * - If the odd_participant is not there, add them to make the length even.
+ * Keeps the number of participants even with the hard-coded odd_participant:
+ * adds the placeholder when real participants are odd, removes it when they are even.
+ * Runs before embeddings so a newly added placeholder gets a vector too.
  */
-export async function handleOddParticipant(participants: { id: string }[]) {
-  const oddParticipantExists = participants.some((p) => p.id === odd_participant.id);
+export async function handleOddParticipant(db: Queryable = defaultDb) {
+  const [{ real, placeholders }] = await db.query<{ real: number; placeholders: number }>(
+    `SELECT count(*) FILTER (WHERE NOT is_placeholder)::int AS real,
+            count(*) FILTER (WHERE is_placeholder)::int AS placeholders
+       FROM form_responses`
+  );
+  const needsPlaceholder = real % 2 === 1;
 
-  if (participants.length % 2 === 1 && !oddParticipantExists) {
-    // odd number of people, and haven't inserted the hard-coded value yet.
-    await supabase.from("form_responses").insert([odd_participant]); // insert the hard-coded odd_participant.
-    console.log(
-      "There is an odd number of people, not including odd_participant. Added them to form_responses. ",
+  if (needsPlaceholder && placeholders === 0) {
+    const p = odd_participant;
+    await db.query(
+      `INSERT INTO form_responses (
+         is_placeholder, email, name, pronouns, program, year, social_media_links, career,
+         friend_traits, self_desc, goal, fun, music, class_seat, evil_hobby, most_likely_to,
+         caught_watching
+       ) VALUES (true, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
+      [
+        p.email,
+        p.name,
+        p.pronouns,
+        p.program,
+        p.year,
+        p.social_media_links,
+        p.career,
+        p.friend_traits,
+        p.self_desc,
+        p.goal,
+        p.fun,
+        p.music,
+        p.class_seat,
+        p.evil_hobby,
+        p.most_likely_to,
+        p.caught_watching,
+      ]
     );
-  } else if (participants.length % 2 === 1 && oddParticipantExists) {
-    // odd number of people, and hard-coded odd_participant is one of them.
-    await supabase
-      .from("form_responses")
-      .delete() // remove the hard-coded odd_participant.
-      .eq("id", odd_participant.id);
-    console.log(
-      "There is an odd number of people, including odd_participant. Removed them from form_responses. ",
-    );
-  } else {
-    // no action needed, print helpful message.
-    console.log("There is an even number of people. No parity-related handling is required. ");
+    console.log("Odd number of participants: added the placeholder participant.");
+  } else if (!needsPlaceholder && placeholders > 0) {
+    await db.query("DELETE FROM form_responses WHERE is_placeholder");
+    console.log("Even number of participants: removed the placeholder participant.");
   }
 }
 
 /**
  * ASSUMES EVERY ROW IN form_responses HAS A VALID vector_embedding ENCODED AS A numeric[].
  * ASSUMES THERE IS AN EVEN NUMBER OF PARTICIPANTS IN form_responses, AS HANDLED BY handleOddParticipant.
- * ASSUMES THE curr_matches TABLE IS EMPTY, AS HANDLED BY clearCurrMatchesTable.
  * RUNS cosineSimilarity[] TO GATHER THE CLOSEST VECTOR PAIRS, MATCHING THEM WITH GREEDY ALGORITHM.
- * RETURNS ARRAY OF Match TO BE INSERTED INTO curr_matches TABLE and the previous_matches TABLE.
- */
-/**
- * ASSUMES EVERY ROW IN form_responses HAS A VALID vector_embedding ENCODED AS A numeric[].
- * ASSUMES THERE IS AN EVEN NUMBER OF PARTICIPANTS IN form_responses, AS HANDLED BY handleOddParticipant.
- * ASSUMES THE curr_matches TABLE IS EMPTY, AS HANDLED BY clearCurrMatchesTable.
- * RUNS cosineSimilarity[] TO GATHER THE CLOSEST VECTOR PAIRS, MATCHING THEM WITH GREEDY ALGORITHM.
- * EXCLUDES PAIRS WHO HAVE ALREADY BEEN MATCHED IN previous_matches TABLE.
+ * EXCLUDES PAIRS WHO HAVE ALREADY BEEN MATCHED IN previous_matches TABLE (BY SSO USER ID).
  * PRIORITIZES MATCHING BASED ON GENDER INTENTION (0=same, 1=opposite, 2=both).
- * RETURNS ARRAY OF Match TO BE INSERTED INTO curr_matches TABLE and the previous_matches TABLE.
+ * RETURNS ARRAY OF Match TO BE SAVED TO curr_matches (ARCHIVED TO previous_matches ON RELEASE).
  */
 export async function matchParticipants(
   manualPairs: { person1_id: string; person2_id: string }[] = [],
+  db: Queryable = defaultDb
 ): Promise<Match[]> {
-  const { data: allRows, error: fetchErr } = await supabase
-    .from("form_responses")
-    .select("id, email, vector_embedding, pronouns, intention");
-  if (fetchErr) {
-    console.error("Could not fetch embeddings:", fetchErr);
-    throw fetchErr;
-  }
-  if (!allRows) return [];
+  const allRows = await db.query<ParticipantRow>(
+    "SELECT id, user_id, email, vector_embedding, pronouns, intention FROM form_responses ORDER BY id"
+  );
+  if (allRows.length === 0) return [];
 
   const participantIndices = new Map(
-    allRows.map((participant, index) => [participant.id, index]),
+    allRows.map((participant, index) => [participant.id, index])
   );
   const manuallyPairedIds = new Set<string>();
   const matches: Match[] = [];
@@ -231,7 +221,7 @@ export async function matchParticipants(
   const rows = allRows.filter((participant) => !manuallyPairedIds.has(participant.id));
   if (manualPairs.length > 0) {
     console.log(
-      `Reserved ${manualPairs.length} fixed manual pair(s); ${manuallyPairedIds.size} participants excluded from automatic matching.`,
+      `Reserved ${manualPairs.length} fixed manual pair(s); ${manuallyPairedIds.size} participants excluded from automatic matching.`
     );
   }
 
@@ -242,14 +232,6 @@ export async function matchParticipants(
     if (p.includes("she/her")) return "female";
     return "other";
   }
-
-  type ParticipantRow = {
-    id: string;
-    email: string;
-    vector_embedding: number[];
-    pronouns: string;
-    intention: number;
-  };
 
   // Helper function to check if two people's intentions are compatible
   function areIntentionsCompatible(person1: ParticipantRow, person2: ParticipantRow): boolean {
@@ -289,40 +271,27 @@ export async function matchParticipants(
     }
   }
 
-  // Fetch already matched pairs from previous_matches table.
-  // Pairs are keyed by email, not response id: responses are deleted between rounds,
-  // and someone who signs up again gets a new id but keeps their email.
-  const { data: already_matched, error: prevErr } = await supabase
-    .from("previous_matches")
-    .select("person1_email, person2_email");
-  if (prevErr) {
-    console.error("Could not fetch previous_matches:", prevErr);
-    throw prevErr;
-  }
-
-  // map each email → set of emails they've already been matched with
+  // Released pairs from earlier rounds, keyed by SSO user id: responses are
+  // deleted between rounds, but a person's user id never changes.
+  const alreadyMatched = await db.query<{ person1_user_id: string; person2_user_id: string }>(
+    "SELECT person1_user_id, person2_user_id FROM previous_matches"
+  );
   const prevMap = new Map<string, Set<string>>();
-  let missingEmails = 0;
-  for (const { person1_email, person2_email } of already_matched || []) {
-    const email1 = normalizeEmail(person1_email);
-    const email2 = normalizeEmail(person2_email);
-    if (!email1 || !email2) {
-      missingEmails++;
-      continue;
-    }
-    if (!prevMap.has(email1)) prevMap.set(email1, new Set());
-    if (!prevMap.has(email2)) prevMap.set(email2, new Set());
-    prevMap.get(email1)!.add(email2);
-    prevMap.get(email2)!.add(email1);
-  }
-  if (missingEmails > 0) {
-    console.warn(`${missingEmails} previous_matches rows have no emails and cannot be excluded.`);
+  for (const { person1_user_id: a, person2_user_id: b } of alreadyMatched) {
+    if (!prevMap.has(a)) prevMap.set(a, new Set());
+    if (!prevMap.has(b)) prevMap.set(b, new Set());
+    prevMap.get(a)!.add(b);
+    prevMap.get(b)!.add(a);
   }
 
-  const metBefore = (i: number, j: number) =>
-    prevMap.get(normalizeEmail(rows[i].email))?.has(normalizeEmail(rows[j].email)) ?? false;
+  // The placeholder has no user id, so it is never excluded.
+  const metBefore = (i: number, j: number) => {
+    const a = rows[i].user_id;
+    const b = rows[j].user_id;
+    return a !== null && b !== null && (prevMap.get(a)?.has(b) ?? false);
+  };
 
-  console.log(`Found ${already_matched?.length || 0} previous matches to exclude.`);
+  console.log(`Found ${alreadyMatched.length} previous matches to exclude.`);
 
   // Separate pairs into intention-compatible and intention-incompatible
   const intentionPairs = pairs.filter((p) => p.intentionMatch);
@@ -333,7 +302,7 @@ export async function matchParticipants(
   nonIntentionPairs.sort((a, b) => b.sim - a.sim);
 
   console.log(
-    `Total pairs: ${pairs.length}, Intention-compatible: ${intentionPairs.length}, Non-compatible: ${nonIntentionPairs.length}`,
+    `Total pairs: ${pairs.length}, Intention-compatible: ${intentionPairs.length}, Non-compatible: ${nonIntentionPairs.length}`
   );
 
   // Track who has been matched
@@ -350,7 +319,7 @@ export async function matchParticipants(
     // skip if they've met before
     if (metBefore(i, j)) {
       console.log(
-        `Skipping pair (${rows[i].email}, ${rows[j].email}) - already matched before`,
+        `Skipping pair (${rows[i].email}, ${rows[j].email}) - already matched before`
       );
       continue;
     }
@@ -370,14 +339,14 @@ export async function matchParticipants(
     console.log(
       `✓ Matched (INTENTION): ${rows[i].email} [${gender1}, pref=${
         rows[i].intention
-      }] ↔ ${rows[j].email} [${gender2}, pref=${rows[j].intention}] (sim: ${sim.toFixed(4)})`,
+      }] ↔ ${rows[j].email} [${gender2}, pref=${rows[j].intention}] (sim: ${sim.toFixed(4)})`
     );
 
     if (used.size === rows.length) break;
   }
 
   console.log(
-    `\nPhase 1 complete: ${matches.length} matches, ${used.size}/${rows.length} participants matched`,
+    `\nPhase 1 complete: ${matches.length} matches, ${used.size}/${rows.length} participants matched`
   );
 
   // PHASE 2: Match remaining participants by similarity only (ignoring intention)
@@ -393,7 +362,7 @@ export async function matchParticipants(
       // skip if they've met before
       if (metBefore(i, j)) {
         console.log(
-          `Skipping pair (${rows[i].email}, ${rows[j].email}) - already matched before`,
+          `Skipping pair (${rows[i].email}, ${rows[j].email}) - already matched before`
         );
         continue;
       }
@@ -413,7 +382,7 @@ export async function matchParticipants(
       console.log(
         `○ Matched (FALLBACK): ${rows[i].email} [${gender1}, pref=${
           rows[i].intention
-        }] ↔ ${rows[j].email} [${gender2}, pref=${rows[j].intention}] (sim: ${sim.toFixed(4)})`,
+        }] ↔ ${rows[j].email} [${gender2}, pref=${rows[j].intention}] (sim: ${sim.toFixed(4)})`
       );
 
       if (used.size === rows.length) break;
@@ -427,193 +396,43 @@ export async function matchParticipants(
   if (used.size < rows.length) {
     console.warn(`WARNING: ${rows.length - used.size} participants could not be matched!`);
     const unmatchedIndices = Array.from({ length: rows.length }, (_, i) => i).filter(
-      (i) => !used.has(i),
+      (i) => !used.has(i)
     );
     unmatchedIndices.forEach((i) => {
       console.warn(
-        `  - ${rows[i].email} [${getGender(rows[i].pronouns)}, pref=${rows[i].intention}]`,
+        `  - ${rows[i].email} [${getGender(rows[i].pronouns)}, pref=${rows[i].intention}]`
       );
     });
   }
 
   return matches;
 }
-// export async function matchParticipants(): Promise<Match[]> {
-//   // fetch everyone's id + embedding
-//   const { data: rows, error: fetchErr } = await supabase
-//     .from('form_responses')
-//     .select('id, email, vector_embedding');
-//   if (fetchErr) {
-//     console.error('Could not fetch embeddings:', fetchErr);
-//     throw fetchErr;
-//   }
-//   if (!rows) return [];
-
-//   // build all pairwise similarities
-//   type Pair = { i: number; j: number; sim: number };
-//   const pairs: Pair[] = [];
-//   for (let i = 0; i < rows.length; i++) {
-//     const vi = rows[i].vector_embedding!;
-//     for (let j = i + 1; j < rows.length; j++) {
-//       const vj = rows[j].vector_embedding!;
-//       pairs.push({ i, j, sim: cosineSimilarity(vi, vj) });
-//     }
-//   }
-
-//   // determine already_matched array from curr_matches table
-//   const { data: already_matched, error: currErr } = await supabase
-//     .from('curr_matches')
-//     .select('person1_id, person2_id'); // get the person1_id and person2_id
-//   if (currErr) throw currErr;
-
-//   // map each participant → set of UUIDs they've already been matched with
-//   const prevMap = new Map<string, Set<string>>();
-//   for (const { person1_id, person2_id } of already_matched || []) {
-//     if (!prevMap.has(person1_id)) {
-//       prevMap.set(person1_id, new Set());
-//     }
-//     if (!prevMap.has(person2_id)) {
-//       prevMap.set(person2_id, new Set());
-//     }
-//     prevMap.get(person1_id)!.add(person2_id);
-//     prevMap.get(person2_id)!.add(person1_id);
-//   }
-
-//   // greedy match: pick best pairs without reusing any participant
-//   const used = new Set<number>();
-//   const matches: Match[] = [];
-
-//   pairs.sort((a, b) => b.sim - a.sim); // sort descending by similarity
-
-//   for (const { i, j, sim } of pairs) { // for each pair and similarity
-//     const id1 = rows[i].id, id2 = rows[j].id;
-
-//     // skip if either is already in a new match
-//     if (used.has(i) || used.has(j)) continue;
-
-//     // skip if they've met before
-//     const met1 = prevMap.get(id1)?.has(id2) ?? false;
-//     const met2 = prevMap.get(id2)?.has(id1) ?? false;
-//     if (met1 || met2) continue;
-
-//     // otherwise take this pair
-//     used.add(i);
-//     used.add(j);
-//     matches.push({ person1_id: rows[i].id, person2_id: rows[j].id, similarity_score: sim, emoji: '' });
-
-//     if (used.size === rows.length) break;
-//   }
-
-//   // return the array of Match
-//   return matches;
-// }
-
-// TAKES AN ARRAY Match[] AND UPDATES curr_matches WITH EACH ENTRY.
-// curr_matches TABLE MATCHES EXACTLY THE STRUCTURE OF Match: person1_id (uuid), person2_id (uuid), similarity_score (float8), emoji (text).
-export async function updateCurrMatches(matches: Match[]): Promise<Match[]> {
-  if (matches.length === 0) {
-    // Print helpful log message if matches: Match[] is an empty array.
-    console.log("No matches to insert into curr_matches.");
-    return [];
-  }
-
-  const { data, error } = await supabase
-    .from("curr_matches")
-    .insert(matches) // insert all matches into the table curr_matches.
-    .select("*");
-
-  if (error) {
-    // catch error if occurred.
-    console.error("Failed to update curr_matches:", error);
-    throw error;
-  }
-
-  console.log(`Inserted ${data?.length ?? 0} matches into curr_matches.`);
-  return data ?? [];
-}
-
 /**
- * Helper: records one match in previous_matches, unless those two emails were already matched.
- * Emails are what identify the pair across rounds; the response ids are kept for reference only,
- * since responses are deleted when a round resets.
+ * Replaces this round's draft matches: clears curr_matches and inserts every
+ * match (score, emoji, conversation starters) in one statement. Pass a
+ * transaction so the clear and insert land together.
  */
-async function recordPreviousMatch(
-  person1: { id: string; email: string },
-  person2: { id: string; email: string },
-  similarity_score: number,
-  emoji: string,
-): Promise<void> {
-  // Check if this pair already exists (either direction).
-  // Quoted so characters like "." and "," in an email are not read as filter syntax.
-  const q = (email: string) => `"${email.replace(/["\\]/g, "\\$&")}"`;
-  const { data: existing, error: checkErr } = await supabase
-    .from("previous_matches")
-    .select("id")
-    .or(
-      `and(person1_email.eq.${q(person1.email)},person2_email.eq.${q(person2.email)}),` +
-        `and(person1_email.eq.${q(person2.email)},person2_email.eq.${q(person1.email)})`,
-    )
-    .limit(1);
+export async function replaceCurrMatches(
+  matches: Match[],
+  db: Queryable = defaultDb
+): Promise<Match[]> {
+  await db.query("DELETE FROM curr_matches");
+  if (matches.length === 0) return [];
 
-  if (checkErr) {
-    console.error("Error checking existing match for", person1.email, checkErr);
-    return;
-  }
-
-  if (existing && existing.length > 0) {
-    console.log("Match already exists in previous_matches for", person1.email, "and", person2.email);
-    return;
-  }
-
-  const { error: insertErr } = await supabase.from("previous_matches").insert([
-    {
-      person1_id: person1.id,
-      person2_id: person2.id,
-      person1_email: person1.email,
-      person2_email: person2.email,
-      similarity_score: similarity_score,
-      emoji: emoji,
-    },
-  ]);
-  if (insertErr) {
-    console.error("Error inserting previous_matches for", person1.email, insertErr);
-  } else {
-    console.log("Created previous_matches row for", person1.email, "and", person2.email);
-  }
-}
-
-// TAKES AN ARRAY Match[] AND RECORDS EACH PAIR IN previous_matches, BY BOTH PEOPLE'S EMAILS,
-// SO FUTURE ROUNDS NEVER RE-MATCH THEM EVEN IF THEY SIGN UP AGAIN WITH A NEW RESPONSE.
-export async function updatePreviousMatches(matches: Match[]): Promise<void> {
-  if (matches.length === 0) {
-    console.log("No matches to update in previous_matches.");
-    return;
-  }
-
-  const ids = Array.from(new Set(matches.flatMap((m) => [m.person1_id, m.person2_id])));
-  const { data: people, error: peopleErr } = await supabase
-    .from("form_responses")
-    .select("id, email")
-    .in("id", ids);
-  if (peopleErr) {
-    console.error("Could not look up emails for previous_matches:", peopleErr);
-    throw peopleErr;
-  }
-  const emailById = new Map((people ?? []).map((p) => [p.id, normalizeEmail(p.email)]));
-
-  for (const m of matches) {
-    const email1 = emailById.get(m.person1_id);
-    const email2 = emailById.get(m.person2_id);
-    if (!email1 || !email2) {
-      console.error("Skipping previous_matches row with a missing email:", m.person1_id, m.person2_id);
-      continue;
-    }
-
-    await recordPreviousMatch(
-      { id: m.person1_id, email: email1 },
-      { id: m.person2_id, email: email2 },
-      m.similarity_score,
-      m.emoji,
-    );
-  }
+  const inserted = await db.query<Match>(
+    `INSERT INTO curr_matches (person1_id, person2_id, similarity_score, emoji, conversation_starters)
+     SELECT * FROM unnest($1::uuid[], $2::uuid[], $3::float8[], $4::text[], $5::jsonb[])
+     RETURNING id, person1_id, person2_id, similarity_score, emoji, conversation_starters`,
+    [
+      matches.map((m) => m.person1_id),
+      matches.map((m) => m.person2_id),
+      matches.map((m) => m.similarity_score),
+      matches.map((m) => m.emoji),
+      matches.map((m) =>
+        m.conversation_starters ? JSON.stringify(m.conversation_starters) : null
+      ),
+    ]
+  );
+  console.log(`Inserted ${inserted.length} matches into curr_matches.`);
+  return inserted;
 }

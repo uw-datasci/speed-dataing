@@ -1,43 +1,38 @@
 import { RaftClient, RaftResponse, withRaft } from "@uw-datasci/raft";
-import { supabase } from "@/lib/supabase";
+import { getSessionState, type SessionState } from "@/lib/settings";
+
+const MESSAGES: Record<SessionState, string> = {
+  idle: "Form is currently unavailable",
+  form_active: "Form is active",
+  matching_in_progress: "Form is locked - matching algorithm is running",
+  matches_released: "Form is locked - matches have been released",
+};
 
 export const GET = withRaft(async () => {
-  console.log("[Form Status API] Checking form status...");
-
-  const { data, error } = await supabase
-    .from("settings")
-    .select("*")
-    .eq("key", "session_state")
-    .single();
-
-  if (error) {
+  let sessionState: SessionState;
+  try {
+    sessionState = await getSessionState();
+  } catch (error) {
     // Default to inactive so the form stays closed, but keep a record of the failure.
     await RaftClient.getInstance().reportError(
       new Error("Failed to fetch session state"),
-      { route: "/api/form-status", code: error.code, details: error.message },
-      "warning",
+      {
+        route: "/api/form-status",
+        details: error instanceof Error ? error.message : String(error),
+      },
+      "warning"
     );
     return RaftResponse.ok({
       isActive: false,
       error: "Failed to fetch session state",
-      message: "Form is currently unavailable",
+      message: MESSAGES.idle,
       sessionState: "idle",
     });
   }
 
-  const sessionState = data?.value || "idle";
-  const isActive = sessionState === "form_active";
-
-  console.log("[Form Status API] Session state:", { sessionState, isActive });
-
-  let message = "Form is currently unavailable";
-  if (sessionState === "form_active") {
-    message = "Form is active";
-  } else if (sessionState === "matching_in_progress") {
-    message = "Form is locked - matching algorithm is running";
-  } else if (sessionState === "matches_released") {
-    message = "Form is locked - matches have been released";
-  }
-
-  return RaftResponse.ok({ isActive, sessionState, message });
+  return RaftResponse.ok({
+    isActive: sessionState === "form_active",
+    sessionState,
+    message: MESSAGES[sessionState],
+  });
 });

@@ -99,13 +99,13 @@ const SEARCH_LIMIT = 8;
 /** Participants whose name or email (and so WatIAM id) matches `query`, for the picker. */
 export async function searchParticipants(
   query: string,
-  signal?: AbortSignal,
+  signal?: AbortSignal
 ): Promise<ParticipantSummary[]> {
   const params = new URLSearchParams({ q: query, limit: String(SEARCH_LIMIT) });
 
   const body = await readJson<{ participants?: Array<Partial<ParticipantSummary>> }>(
     `/api/admin/participants/search?${params}`,
-    { signal },
+    { signal }
   );
 
   return (body.participants ?? []).map((row) => ({
@@ -127,7 +127,7 @@ export async function fetchManualPairs(signal?: AbortSignal): Promise<ManualPair
 /** Locks two participants together, taking them out of the general algorithm. */
 export async function createManualPair(
   person1Id: string,
-  person2Id: string,
+  person2Id: string
 ): Promise<ManualPair> {
   const body = await readJson<{ pair: ManualPair }>("/api/admin/manual-pairs", {
     method: "POST",
@@ -141,6 +141,6 @@ export async function createManualPair(
 export async function deleteManualPair(pairId: string): Promise<void> {
   await readJson<{ success: true }>(
     `/api/admin/manual-pairs?id=${encodeURIComponent(pairId)}`,
-    { method: "DELETE" },
+    { method: "DELETE" }
   );
 }

@@ -1,22 +1,18 @@
 import { RaftResponse } from "@uw-datasci/raft";
-import { supabase } from "@/lib/supabase";
+import { query, queryOne, withTransaction } from "@/lib/db";
 import { withAuth } from "@/lib/auth/api";
-import { dbFailure } from "@/lib/api/db-failure";
+import { getSessionState, lockSessionState } from "@/lib/settings";
 import { addConversationStarters } from "@/lib/matchmaker/addConversationStarters";
 import {
-  clearCurrMatchesTable,
   updateFormResponsesTableWithVectorEmbeddings,
   handleOddParticipant,
   matchParticipants,
-  updateCurrMatches,
-  updatePreviousMatches,
+  replaceCurrMatches,
 } from "@/lib/matchmaker/embeddings";
 
 // Local embedding model is CPU-bound and starter generation is bounded (see
 // GENERATION_BUDGET_MS); give both the full Hobby-plan ceiling instead of the 10s default.
 export const maxDuration = 60;
-
-const ROUTE = "/api/admin/run-matching";
 
 // Pool of unique emojis for matches (exactly 100 emojis)
 const EMOJI_POOL = [
@@ -146,139 +142,80 @@ function generateUniqueEmojis(matchCount: number): string[] {
   return emojis;
 }
 
-export const POST = withAuth(async () => {
-  console.log("[Run Matching API] Starting matching process...");
+/**
+ * Builds this round's draft matches. Safe to re-run while the round is in
+ * matching_in_progress: each run replaces curr_matches, and nothing is written
+ * to previous_matches until the admin releases matches.
+ */
+export const POST = withAuth(
+  async () => {
+    const state = await getSessionState();
+    if (state !== "matching_in_progress") {
+      return RaftResponse.json(
+        {
+          error: "Matching can only be run when session state is matching_in_progress",
+          currentState: state,
+        },
+        400
+      );
+    }
 
-  // Check if session state is 'matching_in_progress'
-  const { data: settings, error: settingsError } = await supabase
-    .from("settings")
-    .select("value")
-    .eq("key", "session_state")
-    .single();
-
-  if (settingsError) return dbFailure("Failed to fetch session state", settingsError, ROUTE);
-
-  if (settings.value !== "matching_in_progress") {
-    console.log(
-      "[Run Matching API] Session state is not matching_in_progress:",
-      settings.value
+    const participants = await queryOne<{ n: number }>(
+      "SELECT count(*)::int AS n FROM form_responses WHERE NOT is_placeholder"
     );
-    return RaftResponse.json(
-      {
-        error:
-          "Matching can only be run when session state is matching_in_progress",
-        currentState: settings.value,
-      },
-      400
+    const participantCount = participants?.n ?? 0;
+    if (participantCount < 2) {
+      return RaftResponse.json(
+        { error: "Need at least 2 participants to run matching", participantCount },
+        400
+      );
+    }
+
+    // Manual pairs reference responses by FK (cascade on delete), so they are always valid people.
+    const manualPairs = await query<{ person1_id: string; person2_id: string }>(
+      "SELECT person1_id, person2_id FROM manual_match_pairs"
     );
-  }
 
-  // Check if there are enough participants
-  const { data: participants, error: participantsError } = await supabase
-    .from("form_responses")
-    .select("id")
-    .order("id", { ascending: true });
+    // Placeholder first, so a newly added one gets an embedding too.
+    await handleOddParticipant();
+    await updateFormResponsesTableWithVectorEmbeddings();
 
-  if (participantsError) return dbFailure("Failed to fetch participants", participantsError, ROUTE);
+    const matches = await matchParticipants(manualPairs);
+    const uniqueEmojis = generateUniqueEmojis(matches.length);
+    const matchesWithEmojis = matches.map((match, index) => ({
+      ...match,
+      emoji: uniqueEmojis[index],
+    }));
 
-  if (!participants || participants.length < 2) {
-    console.log(
-      "[Run Matching API] Not enough participants:",
-      participants?.length || 0
-    );
-    return RaftResponse.json(
-      {
-        error: "Need at least 2 participants to run matching",
-        participantCount: participants?.length || 0,
-      },
-      400
-    );
-  }
+    // Up to ~30s of LLM calls - kept outside the transaction so no locks are held meanwhile.
+    const matchesWithStarters = await addConversationStarters(matchesWithEmojis);
 
-  const { data: manualPairs, error: manualPairsError } = await supabase
-    .from("manual_match_pairs")
-    .select("person1_id, person2_id");
-
-  if (manualPairsError) {
-    return dbFailure("Failed to fetch manual pairs before matching", manualPairsError, ROUTE);
-  }
-
-  const participantIds = new Set(participants.map((participant) => participant.id));
-  const invalidPair = (manualPairs ?? []).some(
-    (pair) =>
-      !participantIds.has(pair.person1_id) ||
-      !participantIds.has(pair.person2_id) ||
-      pair.person1_id === pair.person2_id
-  );
-  if (invalidPair) {
-    return RaftResponse.json(
-      { error: "A manual pair references an invalid participant" },
-      409
-    );
-  }
-
-  console.log(
-    `[Run Matching API] Found ${participants.length} participants, starting matching...`
-  );
-
-  // Step 1: Generate vector embeddings for each participant
-  console.log("[Run Matching API] Step 1: Generating vector embeddings...");
-  await updateFormResponsesTableWithVectorEmbeddings();
-
-  // Step 2: Handle odd number of participants
-  console.log("[Run Matching API] Step 2: Handling odd participant count...");
-  await handleOddParticipant(participants);
-
-  // Step 3: Clear the curr_matches table
-  console.log("[Run Matching API] Step 3: Clearing curr_matches table...");
-  await clearCurrMatchesTable();
-
-  // Step 4: Match participants
-  console.log("[Run Matching API] Step 4: Running matching algorithm...");
-  const matches = await matchParticipants(manualPairs ?? []);
-
-  if (matches.length === 0) {
-    console.log("[Run Matching API] No matches generated");
-    return RaftResponse.ok({
-      message:
-        "No matches generated - all participants may have already been matched",
-      matchCount: 0,
+    const saved = await withTransaction(async (tx) => {
+      // The admin may have reset the round while matching ran; don't write into a new round.
+      if ((await lockSessionState(tx)) !== "matching_in_progress") return null;
+      return replaceCurrMatches(matchesWithStarters, tx);
     });
-  }
 
-  // Step 5: Generate unique emojis for all matches
-  console.log(
-    "[Run Matching API] Step 5: Generating unique emojis for matches..."
-  );
-  const uniqueEmojis = generateUniqueEmojis(matches.length);
+    if (!saved) {
+      return RaftResponse.json(
+        { error: "The round changed while matching was running; nothing was saved" },
+        409
+      );
+    }
 
-  const matchesWithEmojis = matches.map((match, index) => ({
-    ...match,
-    emoji: uniqueEmojis[index],
-  }));
+    if (saved.length === 0) {
+      return RaftResponse.ok({
+        message: "No matches generated - all participants may have already been matched",
+        matchCount: 0,
+      });
+    }
 
-  // Step 6: Generate the two shared starters once per selected pair.
-  console.log("[Run Matching API] Step 6: Generating conversation starters...");
-  const matchesWithStarters = await addConversationStarters(matchesWithEmojis);
-
-  // Step 7: Save the starters alongside each match's emoji and score.
-  console.log("[Run Matching API] Step 7: Updating curr_matches table...");
-  const updatedMatches = await updateCurrMatches(matchesWithStarters);
-
-  // Step 8: Update previous_matches table
-  console.log(
-    "[Run Matching API] Step 8: Updating previous_matches table..."
-  );
-  await updatePreviousMatches(matchesWithEmojis);
-
-  console.log(
-    `[Run Matching API] Matching completed successfully! Generated ${matches.length} matches.`
-  );
-
-  return RaftResponse.ok({
-    success: true,
-    message: `Successfully generated ${matches.length} matches`,
-    matchCount: matches.length,
-    matches: updatedMatches,
-  });
-}, { admin: true });
+    return RaftResponse.ok({
+      success: true,
+      message: `Successfully generated ${saved.length} matches`,
+      matchCount: saved.length,
+      matches: saved,
+    });
+  },
+  { admin: true }
+);

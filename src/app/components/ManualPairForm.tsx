@@ -91,7 +91,7 @@ export default function ManualPairForm() {
     } catch (err) {
       if (err instanceof EndpointMissingError) {
         setActionError(
-          "The pairing endpoint (POST /api/admin/manual-pairs) is not implemented yet.",
+          "The pairing endpoint (POST /api/admin/manual-pairs) is not implemented yet."
         );
         setNotWired(true);
       } else {
@@ -110,12 +110,12 @@ export default function ManualPairForm() {
       await deleteManualPair(pair.id);
       setPairs((current) => current.filter((p) => p.id !== pair.id));
       setNotice(
-        `Released ${pair.person1.name} and ${pair.person2.name} back to the algorithm.`,
+        `Released ${pair.person1.name} and ${pair.person2.name} back to the algorithm.`
       );
     } catch (err) {
       if (err instanceof EndpointMissingError) {
         setActionError(
-          "The unpair endpoint (DELETE /api/admin/manual-pairs) is not implemented yet.",
+          "The unpair endpoint (DELETE /api/admin/manual-pairs) is not implemented yet."
         );
       } else {
         setActionError(err instanceof Error ? err.message : "Could not unpair");
@@ -144,17 +144,16 @@ export default function ManualPairForm() {
             Manual Pairing
           </h1>
           <p className="text-gray-600">
-            Pick two participants to pair by hand. A manual pair is locked in and
-            both people are left out of the general matching algorithm.
+            Pick two participants to pair by hand. A manual pair is locked in and both people
+            are left out of the general matching algorithm.
           </p>
         </header>
 
         {notWired && (
           <p className="mb-6 rounded-lg border-2 border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-            The manual-pairing API is not available yet. Searching participants
-            works, but pairs cannot be saved or listed until{" "}
-            <code className="font-mono text-xs">/api/admin/manual-pairs</code> is
-            implemented.
+            The manual-pairing API is not available yet. Searching participants works, but pairs
+            cannot be saved or listed until{" "}
+            <code className="font-mono text-xs">/api/admin/manual-pairs</code> is implemented.
           </p>
         )}
 
@@ -188,9 +187,7 @@ export default function ManualPairForm() {
               {submitting ? "Pairing…" : "Pair these two"}
             </button>
             {!bothChosen && (
-              <span className="text-sm text-gray-500">
-                Choose both people to continue.
-              </span>
+              <span className="text-sm text-gray-500">Choose both people to continue.</span>
             )}
           </div>
 
@@ -226,9 +223,7 @@ export default function ManualPairForm() {
           </div>
 
           {listError && (
-            <p className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">
-              {listError}
-            </p>
+            <p className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">{listError}</p>
           )}
 
           {!listError && loadingPairs && (
@@ -245,10 +240,7 @@ export default function ManualPairForm() {
 
           <ul className="space-y-3">
             {pairs.map((pair) => (
-              <li
-                key={pair.id}
-                className="rounded-lg border-2 border-grey1 bg-white p-4"
-              >
+              <li key={pair.id} className="rounded-lg border-2 border-grey1 bg-white p-4">
                 <div className="flex flex-wrap items-center justify-between gap-4">
                   <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
                     <PairSide person={pair.person1} />
@@ -300,9 +292,7 @@ export default function ManualPairForm() {
 function PairSide({ person }: { person: ParticipantSummary }) {
   return (
     <span className="min-w-0">
-      <span className="block truncate font-semibold text-valentine-red">
-        {person.name}
-      </span>
+      <span className="block truncate font-semibold text-valentine-red">{person.name}</span>
       <span className="block truncate text-sm text-gray-600">{person.email}</span>
     </span>
   );

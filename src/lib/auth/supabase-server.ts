@@ -2,7 +2,7 @@ import "server-only";
 
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { cookies } from "next/headers";
-import { authConfig, getSharedCookieOptions } from "./config";
+import { authConfig } from "./config";
 
 /**
  * Supabase client for Server Components, Route Handlers, and Server Actions.
@@ -15,25 +15,20 @@ import { authConfig, getSharedCookieOptions } from "./config";
  */
 export async function createAuthServerClient() {
   const cookieStore = await cookies();
-  return createServerClient(
-    authConfig.supabaseUrl,
-    authConfig.supabasePublishableKey,
-    {
-      cookieOptions: getSharedCookieOptions(),
-      cookies: {
-        getAll() {
-          return cookieStore.getAll();
-        },
-        setAll(cookiesToSet) {
-          try {
-            for (const { name, value, options } of cookiesToSet) {
-              cookieStore.set(name, value, options as CookieOptions);
-            }
-          } catch {
-            // Called from a Server Component - the proxy refreshes instead.
+  return createServerClient(authConfig.supabaseUrl, authConfig.supabasePublishableKey, {
+    cookies: {
+      getAll() {
+        return cookieStore.getAll();
+      },
+      setAll(cookiesToSet) {
+        try {
+          for (const { name, value, options } of cookiesToSet) {
+            cookieStore.set(name, value, options as CookieOptions);
           }
-        },
+        } catch {
+          // Called from a Server Component - the proxy refreshes instead.
+        }
       },
     },
-  );
+  });
 }

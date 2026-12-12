@@ -12,15 +12,10 @@ export default async function Home() {
 
   return (
     <main className="min-h-screen flex flex-col items-center justify-center gap-6 p-6">
-      <ThemedLoginBanner
-        position="header"
-        className="w-full h-1/5 absolute top-0 opacity-90"
-      />
+      <ThemedLoginBanner position="header" className="w-full h-1/5 absolute top-0 opacity-90" />
       <Image src={Logo} alt="Logo" className="z-50 w-3/4 max-w-sm h-auto" />
       <div>
-        <div className="text-3xl font-plus-jakarta-sans max-w-sm text-center">
-          Log in
-        </div>
+        <div className="text-3xl font-plus-jakarta-sans max-w-sm text-center">Log in</div>
         <p className="text-sm p-4 font-plus-jakarta-sans max-w-xs text-center italic">
           Sign in with your uwdatascience.ca account to continue
         </p>
