@@ -100,19 +100,11 @@ export default function FlapNumber({
   const last = digits.length - 1;
 
   return (
-    <span
-      className="inline-flex gap-1.5 sm:gap-2"
-      role="img"
-      aria-label={`${label}: ${value}`}
-    >
+    <span className="inline-flex gap-1.5 sm:gap-2" role="img" aria-label={`${label}: ${value}`}>
       {digits.map((digit, i) => (
         // Index-keyed on purpose: card N should flip to its new digit rather
         // than be replaced when the number grows a place.
-        <FlapDigit
-          key={i}
-          value={digit}
-          delayMs={(last - i) * STAGGER_MS}
-        />
+        <FlapDigit key={i} value={digit} delayMs={(last - i) * STAGGER_MS} />
       ))}
     </span>
   );

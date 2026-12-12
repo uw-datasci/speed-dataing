@@ -74,7 +74,10 @@ export async function withTransaction<T>(callback: (tx: Queryable) => Promise<T>
     try {
       await client.query("ROLLBACK");
     } catch (rollbackError) {
-      throw new AggregateError([error, rollbackError], "Transaction failed and rollback also failed");
+      throw new AggregateError(
+        [error, rollbackError],
+        "Transaction failed and rollback also failed"
+      );
     }
     throw error;
   } finally {

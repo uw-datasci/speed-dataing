@@ -20,15 +20,13 @@ function formatRatio(leftCount: number, rightCount: number): string {
   const smaller = Math.min(leftCount, rightCount);
   const left = leftCount / smaller;
   const right = rightCount / smaller;
-  const fmt = (n: number) =>
-    Number.isInteger(n) ? String(n) : n.toFixed(1);
+  const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
   return `${fmt(left)} : ${fmt(right)}`;
 }
 
 export default function LiveRatioBoard() {
   const [counts, setCounts] = useState<Counts>({ men: 0, women: 0 });
   const [error, setError] = useState<string | null>(null);
-
 
   // Avoids a slow response overwriting a newer one.
   const inFlight = useRef(false);
@@ -83,7 +81,10 @@ export default function LiveRatioBoard() {
           <Side label="Women" value={women} digits={digits} accent="women" />
           <div
             className="font-mono font-bold text-valentine-red/25 select-none leading-none"
-            style={{ fontSize: "clamp(2rem, 7vw, 5rem)", marginTop: "clamp(2.5rem, 7vw, 5rem)" }}
+            style={{
+              fontSize: "clamp(2rem, 7vw, 5rem)",
+              marginTop: "clamp(2.5rem, 7vw, 5rem)",
+            }}
             aria-hidden="true"
           >
             :
@@ -122,11 +123,7 @@ export default function LiveRatioBoard() {
         </div>
 
         {/* Only on failure, so a dead feed cannot pass for live numbers. */}
-        {error && (
-          <p className="mt-10 text-xs text-red-600 text-center">
-            {error} — retrying…
-          </p>
-        )}
+        {error && <p className="mt-10 text-xs text-red-600 text-center">{error} — retrying…</p>}
       </main>
     </div>
   );

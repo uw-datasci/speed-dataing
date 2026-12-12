@@ -11,7 +11,7 @@ const CACHE_DIR = process.env.TRANSFORMERS_CACHE || "/tmp/transformers-cache";
 // Narrow, hand-written shape to sidestep TS2590 from the library's huge pipeline() overload set.
 type Extractor = (
   text: string,
-  options: { pooling: "mean"; normalize: boolean },
+  options: { pooling: "mean"; normalize: boolean }
 ) => Promise<{ data: Float32Array }>;
 
 let extractorPromise: Promise<Extractor> | null = null;

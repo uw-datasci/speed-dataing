@@ -106,7 +106,7 @@ const AdminPage = () => {
     page = 1,
     search = searchTerm,
     sort = sortBy,
-    order = sortOrder,
+    order = sortOrder
   ) => {
     setLoadingResponses(true);
     try {
@@ -148,7 +148,7 @@ const AdminPage = () => {
         // Convert single setting to array format for compatibility
         setSettings([response.data.setting]);
         setTotalResponses(
-          typeof response.data.totalResponses === "number" ? response.data.totalResponses : null,
+          typeof response.data.totalResponses === "number" ? response.data.totalResponses : null
         );
         console.log("[Admin Page] Settings fetched:", response.data.setting);
       }
@@ -287,7 +287,7 @@ const AdminPage = () => {
     } catch (error: any) {
       console.error("[Admin Page] Error running matching algorithm:", error);
       alert(
-        `Error running matching algorithm: ${error.response?.data?.error || error.message}`,
+        `Error running matching algorithm: ${error.response?.data?.error || error.message}`
       );
     } finally {
       setRunningMatching(false);
@@ -629,7 +629,8 @@ const AdminPage = () => {
                       disabled={loadingSettings}
                       className="text-sm text-gray-600 underline hover:text-gray-900 disabled:opacity-50"
                     >
-                      Cancel round and return to idle (keeps responses, clears matches and manual pairs)
+                      Cancel round and return to idle (keeps responses, clears matches and
+                      manual pairs)
                     </button>
                   </div>
                 )}
@@ -663,7 +664,8 @@ const AdminPage = () => {
 
                 {getSessionState() === "matching_in_progress" && (
                   <p className="mt-2 text-center text-xs text-gray-500">
-                    You can re-run matching until you release; match history is saved on release.
+                    You can re-run matching until you release; match history is saved on
+                    release.
                   </p>
                 )}
 
@@ -671,9 +673,10 @@ const AdminPage = () => {
                 <div className="mt-6 rounded-lg border border-red-200 p-4">
                   <h4 className="font-medium text-red-800">Delete all responses</h4>
                   <p className="mt-1 text-sm text-gray-600">
-                    Removes every response{totalResponses !== null ? ` (${totalResponses})` : ""},
-                    including next-round opt-ins, plus current matches and manual pairs, and returns
-                    to idle. Past match history is kept so people are never re-paired.
+                    Removes every response
+                    {totalResponses !== null ? ` (${totalResponses})` : ""}, including
+                    next-round opt-ins, plus current matches and manual pairs, and returns to
+                    idle. Past match history is kept so people are never re-paired.
                   </p>
                   {!wipeOpen ? (
                     <button
@@ -1018,7 +1021,7 @@ const AdminPage = () => {
                             Showing {(pagination.currentPage - 1) * pagination.limit + 1} to{" "}
                             {Math.min(
                               pagination.currentPage * pagination.limit,
-                              pagination.totalCount,
+                              pagination.totalCount
                             )}{" "}
                             of {pagination.totalCount} results
                           </div>

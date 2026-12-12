@@ -26,20 +26,25 @@ export const GET = withAuth(
       return RaftResponse.ok({ success: true, participants: [] });
     }
 
-    const participants = await query<{ id: string; name: string; email: string; pronouns: string | null }>(
+    const participants = await query<{
+      id: string;
+      name: string;
+      email: string;
+      pronouns: string | null;
+    }>(
       `SELECT id, name, email, pronouns
          FROM form_responses
         WHERE NOT is_placeholder
           AND (name ILIKE $1 OR email ILIKE $1 OR wat_iam ILIKE $1)
         ORDER BY name
         LIMIT $2`,
-      [likePattern(q), limit],
+      [likePattern(q), limit]
     );
 
     return RaftResponse.ok(
       { success: true, participants },
-      { headers: { "Cache-Control": "no-store" } },
+      { headers: { "Cache-Control": "no-store" } }
     );
   },
-  { admin: true },
+  { admin: true }
 );

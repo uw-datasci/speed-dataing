@@ -2,7 +2,10 @@ import "server-only";
 
 import { RaftClient } from "@uw-datasci/raft";
 import { query, type Queryable } from "../db";
-import { createConversationStarterGenerator, type ConversationProfile } from "./conversationStarters";
+import {
+  createConversationStarterGenerator,
+  type ConversationProfile,
+} from "./conversationStarters";
 import { getFallbackConversationStarters } from "./conversationStarterData";
 import type { Match } from "./types";
 
@@ -17,14 +20,14 @@ function reportFallback(message: string, context: Record<string, unknown>) {
   return RaftClient.getInstance().reportError(
     new Error(message),
     { route: REPORT_ROUTE, ...context },
-    "warning",
+    "warning"
   );
 }
 
 /** Enrich selected pairs once, before their shared match rows are inserted. */
 export async function addConversationStarters(
   matches: Match[],
-  db: Queryable = { query },
+  db: Queryable = { query }
 ): Promise<Match[]> {
   const enriched = matches.map((match) => ({
     ...match,
@@ -46,7 +49,7 @@ export async function addConversationStarters(
               class_seat, evil_hobby, most_likely_to, caught_watching
          FROM form_responses
         WHERE id = ANY($1::uuid[])`,
-      [ids],
+      [ids]
     );
   } catch {
     console.warn("[Conversation Starters] Could not load profiles; using fallback questions.");
@@ -60,17 +63,25 @@ export async function addConversationStarters(
   const generate = createConversationStarterGenerator();
   let nextIndex = 0;
   let fallbackCount = 0;
-  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, matches.length) }, async () => {
-    while (nextIndex < matches.length) {
-      const index = nextIndex++;
-      const match = matches[index];
-      const result = await generate(byId.get(match.person1_id), byId.get(match.person2_id), signal);
-      enriched[index].conversation_starters = result.starters;
-      if (result.usedFallback) fallbackCount++;
-    }
-  }));
+  await Promise.all(
+    Array.from({ length: Math.min(CONCURRENCY, matches.length) }, async () => {
+      while (nextIndex < matches.length) {
+        const index = nextIndex++;
+        const match = matches[index];
+        const result = await generate(
+          byId.get(match.person1_id),
+          byId.get(match.person2_id),
+          signal
+        );
+        enriched[index].conversation_starters = result.starters;
+        if (result.usedFallback) fallbackCount++;
+      }
+    })
+  );
 
-  console.log(`[Conversation Starters] ${matches.length - fallbackCount} pairs generated; ${fallbackCount} pairs used fallback questions.`);
+  console.log(
+    `[Conversation Starters] ${matches.length - fallbackCount} pairs generated; ${fallbackCount} pairs used fallback questions.`
+  );
   if (fallbackCount > 0) {
     await reportFallback("Some pairs used fallback conversation starters", {
       pairs: matches.length,

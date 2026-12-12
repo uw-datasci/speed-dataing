@@ -24,24 +24,30 @@ const MAX_LIMIT = 100;
  * Paginated responses for the admin Responses tab. People already in a manual
  * pair and the odd-count placeholder are left out.
  */
-export const GET = withAuth(async (request) => {
-  const { searchParams } = new URL(request.url);
-  const page = Math.max(Number.parseInt(searchParams.get("page") || "1", 10) || 1, 1);
-  const limit = Math.min(Math.max(Number.parseInt(searchParams.get("limit") || "20", 10) || 20, 1), MAX_LIMIT);
-  const search = (searchParams.get("search") || "").trim();
-  const sortBy = SORT_COLUMNS[searchParams.get("sortBy") || ""] ? searchParams.get("sortBy")! : "created_at";
-  const sortOrder = searchParams.get("sortOrder") === "asc" ? "asc" : "desc";
+export const GET = withAuth(
+  async (request) => {
+    const { searchParams } = new URL(request.url);
+    const page = Math.max(Number.parseInt(searchParams.get("page") || "1", 10) || 1, 1);
+    const limit = Math.min(
+      Math.max(Number.parseInt(searchParams.get("limit") || "20", 10) || 20, 1),
+      MAX_LIMIT
+    );
+    const search = (searchParams.get("search") || "").trim();
+    const sortBy = SORT_COLUMNS[searchParams.get("sortBy") || ""]
+      ? searchParams.get("sortBy")!
+      : "created_at";
+    const sortOrder = searchParams.get("sortOrder") === "asc" ? "asc" : "desc";
 
-  const params: unknown[] = [limit, (page - 1) * limit];
-  let searchClause = "";
-  if (search) {
-    params.push(likePattern(search));
-    searchClause = `AND (name ILIKE $3 OR email ILIKE $3 OR wat_iam ILIKE $3 OR program ILIKE $3
+    const params: unknown[] = [limit, (page - 1) * limit];
+    let searchClause = "";
+    if (search) {
+      params.push(likePattern(search));
+      searchClause = `AND (name ILIKE $3 OR email ILIKE $3 OR wat_iam ILIKE $3 OR program ILIKE $3
       OR year ILIKE $3 OR career ILIKE $3 OR pronouns ILIKE $3)`;
-  }
+    }
 
-  const rows = await query<Record<string, unknown> & { total_count: number }>(
-    `SELECT ${RESPONSE_COLUMNS}, count(*) OVER ()::int AS total_count
+    const rows = await query<Record<string, unknown> & { total_count: number }>(
+      `SELECT ${RESPONSE_COLUMNS}, count(*) OVER ()::int AS total_count
        FROM form_responses r
       WHERE NOT is_placeholder
         AND NOT EXISTS (
@@ -51,23 +57,25 @@ export const GET = withAuth(async (request) => {
         ${searchClause}
       ORDER BY ${SORT_COLUMNS[sortBy]} ${sortOrder}, id
       LIMIT $1 OFFSET $2`,
-    params,
-  );
+      params
+    );
 
-  const totalCount = rows[0]?.total_count ?? 0;
-  const totalPages = Math.ceil(totalCount / limit);
-  const responses = rows.map(({ total_count: _total, ...row }) => row);
+    const totalCount = rows[0]?.total_count ?? 0;
+    const totalPages = Math.ceil(totalCount / limit);
+    const responses = rows.map(({ total_count: _total, ...row }) => row);
 
-  return RaftResponse.ok({
-    responses,
-    pagination: {
-      currentPage: page,
-      totalPages,
-      totalCount,
-      limit,
-      hasNext: page < totalPages,
-      hasPrev: page > 1,
-    },
-    filters: { search, sortBy, sortOrder },
-  });
-}, { admin: true });
+    return RaftResponse.ok({
+      responses,
+      pagination: {
+        currentPage: page,
+        totalPages,
+        totalCount,
+        limit,
+        hasNext: page < totalPages,
+        hasPrev: page > 1,
+      },
+      filters: { search, sortBy, sortOrder },
+    });
+  },
+  { admin: true }
+);

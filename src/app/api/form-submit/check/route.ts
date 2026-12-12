@@ -5,7 +5,7 @@ import { withAuth } from "@/lib/auth/api";
 export const GET = withAuth(async (_request, _context, user) => {
   const submission = await queryOne<{ id: string; name: string }>(
     "SELECT id, name FROM form_responses WHERE user_id = $1",
-    [user.id],
+    [user.id]
   );
 
   if (!submission) {

@@ -8,7 +8,10 @@ export const GET = withAuth(
   async () => {
     const setting = await getSetting("session_state");
     if (!setting) {
-      return RaftResponse.serverError(new Error("Session state is missing"), "Session state is missing");
+      return RaftResponse.serverError(
+        new Error("Session state is missing"),
+        "Session state is missing"
+      );
     }
 
     // Shown in the reset and wipe confirmations before anything is deleted.
@@ -16,17 +19,18 @@ export const GET = withAuth(
       `SELECT count(*)::int AS total,
               count(*) FILTER (WHERE NOT stay_in_database)::int AS not_retained
          FROM form_responses
-        WHERE NOT is_placeholder`,
+        WHERE NOT is_placeholder`
     );
 
     return RaftResponse.ok({
       success: true,
       setting,
-      responsesToDelete: setting.value === "matches_released" ? (counts?.not_retained ?? 0) : null,
+      responsesToDelete:
+        setting.value === "matches_released" ? (counts?.not_retained ?? 0) : null,
       totalResponses: counts?.total ?? 0,
     });
   },
-  { admin: true },
+  { admin: true }
 );
 
 export const PUT = withAuth(
@@ -39,19 +43,23 @@ export const PUT = withAuth(
     }
 
     if (!body.action) return RaftResponse.badRequest(undefined, "Action is required");
-    if (!isRoundAction(body.action)) return RaftResponse.badRequest(undefined, "Invalid action");
+    if (!isRoundAction(body.action))
+      return RaftResponse.badRequest(undefined, "Invalid action");
     const action = body.action;
 
     const result = await withTransaction((tx) =>
       applyRoundAction(tx, action, {
         confirmDelete: body.confirmDelete === true,
         confirmText: typeof body.confirmText === "string" ? body.confirmText : undefined,
-      }),
+      })
     );
 
     if (!result.ok) return RaftResponse.json(result.body, result.status);
 
-    console.log(`[Admin Settings API] ${action}: ${result.previousState} -> ${result.newState}`, result.summary);
+    console.log(
+      `[Admin Settings API] ${action}: ${result.previousState} -> ${result.newState}`,
+      result.summary
+    );
 
     return RaftResponse.ok({
       success: true,
@@ -61,5 +69,5 @@ export const PUT = withAuth(
       ...result.summary,
     });
   },
-  { admin: true },
+  { admin: true }
 );

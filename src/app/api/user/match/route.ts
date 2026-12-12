@@ -2,7 +2,10 @@ import { RaftResponse } from "@uw-datasci/raft";
 import { queryOne } from "@/lib/db";
 import { withAuth } from "@/lib/auth/api";
 import { getSessionState } from "@/lib/settings";
-import { getFallbackConversationStarters, parseConversationStarters } from "@/lib/matchmaker/conversationStarterData";
+import {
+  getFallbackConversationStarters,
+  parseConversationStarters,
+} from "@/lib/matchmaker/conversationStarterData";
 
 interface MatchRow {
   id: string;
@@ -22,11 +25,14 @@ const NO_MATCH = {
 };
 
 export const GET = withAuth(async (_request, _context, user) => {
-  const me = await queryOne<{ id: string }>("SELECT id FROM form_responses WHERE user_id = $1", [user.id]);
+  const me = await queryOne<{ id: string }>(
+    "SELECT id FROM form_responses WHERE user_id = $1",
+    [user.id]
+  );
   if (!me) {
     return RaftResponse.json(
       { error: "User not found in form responses. Please submit the form first." },
-      404,
+      404
     );
   }
 
@@ -41,7 +47,7 @@ export const GET = withAuth(async (_request, _context, user) => {
          ON p.id = CASE WHEN m.person1_id = $1 THEN m.person2_id ELSE m.person1_id END
       WHERE m.person1_id = $1 OR m.person2_id = $1
       LIMIT 1`,
-    [me.id],
+    [me.id]
   );
   if (!match) return RaftResponse.json(NO_MATCH, 404);
 
@@ -52,7 +58,8 @@ export const GET = withAuth(async (_request, _context, user) => {
       similarity_score: match.similarity_score,
       emoji: match.emoji,
       conversation_starters:
-        parseConversationStarters(match.conversation_starters) ?? getFallbackConversationStarters(),
+        parseConversationStarters(match.conversation_starters) ??
+        getFallbackConversationStarters(),
       matched_person: {
         name: match.name,
         email: match.email,

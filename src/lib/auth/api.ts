@@ -12,7 +12,7 @@ import { getAuthenticatedUser, type AuthenticatedUser } from "./session";
 type GuardedHandler<C extends RaftRouteContext> = (
   request: NextRequest,
   context: C,
-  user: AuthenticatedUser,
+  user: AuthenticatedUser
 ) => Response | Promise<Response>;
 
 /**
@@ -28,7 +28,7 @@ type GuardedHandler<C extends RaftRouteContext> = (
  */
 export function withAuth<C extends RaftRouteContext = RaftRouteContext>(
   handler: GuardedHandler<C>,
-  options?: { admin?: boolean },
+  options?: { admin?: boolean }
 ): RaftRouteHandler<C> {
   return withRaft<C>(async (request, context) => {
     const user = await getAuthenticatedUser();

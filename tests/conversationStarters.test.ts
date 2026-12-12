@@ -1,13 +1,17 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createConversationStarterGenerator } from "../src/lib/matchmaker/conversationStarters";
-import { getFallbackConversationStarters, parseConversationStarters } from "../src/lib/matchmaker/conversationStarterData";
+import {
+  getFallbackConversationStarters,
+  parseConversationStarters,
+} from "../src/lib/matchmaker/conversationStarterData";
 
 // All service URLs and credentials in this process are fake, including for imports.
 // Database access goes through an injected fake `Queryable`, so no DATABASE_URL is needed.
 process.env.LLM_API_KEY = "test-anthropic-key";
 delete process.env.OPENAI_API_KEY;
-const { addConversationStarters } = await import("../src/lib/matchmaker/addConversationStarters");
+const { addConversationStarters } =
+  await import("../src/lib/matchmaker/addConversationStarters");
 
 /** A fake database that answers every query with `rows` and records the SQL it saw. */
 function fakeDb(rows: unknown[] | (() => never)) {
@@ -28,12 +32,19 @@ const output = {
 };
 
 function messageResponse(value: unknown = output, stopReason = "end_turn") {
-  return new Response(JSON.stringify({
-    id: "msg_test", type: "message", role: "assistant", model: "test-model",
-    content: [{ type: "text", text: JSON.stringify(value) }],
-    stop_reason: stopReason, stop_sequence: null,
-    usage: { input_tokens: 10, output_tokens: 20 },
-  }), { headers: { "content-type": "application/json" } });
+  return new Response(
+    JSON.stringify({
+      id: "msg_test",
+      type: "message",
+      role: "assistant",
+      model: "test-model",
+      content: [{ type: "text", text: JSON.stringify(value) }],
+      stop_reason: stopReason,
+      stop_sequence: null,
+      usage: { input_tokens: 10, output_tokens: 20 },
+    }),
+    { headers: { "content-type": "application/json" } }
+  );
 }
 
 test("generates two starters from filtered profiles and decoded choices without OpenAI", async () => {
@@ -51,16 +62,30 @@ test("generates two starters from filtered profiles and decoded choices without 
       assert.equal(profiles.person1.fun.length, 500);
       assert.equal(profiles.person2.music, "Jazz");
       assert.equal(profiles.person2.caught_watching, undefined);
-      for (const field of ["id", "name", "email", "social_media_links", "pronouns", "intention", "vector_embedding"]) {
+      for (const field of [
+        "id",
+        "name",
+        "email",
+        "social_media_links",
+        "pronouns",
+        "intention",
+        "vector_embedding",
+      ]) {
         assert.equal(profiles.person1[field], undefined, `${field} must not be sent`);
       }
       return messageResponse();
     },
   });
   const person1 = {
-    id: "private-id", name: "Private Name", email: "private@example.com",
-    social_media_links: "https://private.example", pronouns: "private", intention: 1,
-    vector_embedding: [1, 0], fun: "h".repeat(600), class_seat: "b",
+    id: "private-id",
+    name: "Private Name",
+    email: "private@example.com",
+    social_media_links: "https://private.example",
+    pronouns: "private",
+    intention: 1,
+    vector_embedding: [1, 0],
+    fun: "h".repeat(600),
+    class_seat: "b",
   };
   const result = await generate(person1, { music: " Jazz ", caught_watching: "invalid" });
   assert.equal(calls, 1);
@@ -70,7 +95,10 @@ test("generates two starters from filtered profiles and decoded choices without 
 
 test("missing key, missing partner, empty profiles, and expired deadline never call Anthropic", async () => {
   let calls = 0;
-  const fetch: typeof globalThis.fetch = async () => { calls++; throw new Error("Unexpected request"); };
+  const fetch: typeof globalThis.fetch = async () => {
+    calls++;
+    throw new Error("Unexpected request");
+  };
   const missingKey = createConversationStarterGenerator({ apiKey: "", fetch });
   const generate = createConversationStarterGenerator({ apiKey: "test-key", fetch });
   const results = await Promise.all([
@@ -91,8 +119,17 @@ test("unusable model output always falls back to two complete questions", async 
     { name: "missing item", value: { first: output.first } },
     { name: "wrong type", value: { ...output, first: { type: "other", text: "Hello" } } },
     { name: "empty text", value: { ...output, first: { type: "question", text: "  " } } },
-    { name: "long text", value: { ...output, first: { type: "question", text: "x".repeat(241) } } },
-    { name: "duplicates", value: { first: output.first, second: { ...output.first, text: " YOU both enjoy hiking. " } } },
+    {
+      name: "long text",
+      value: { ...output, first: { type: "question", text: "x".repeat(241) } },
+    },
+    {
+      name: "duplicates",
+      value: {
+        first: output.first,
+        second: { ...output.first, text: " YOU both enjoy hiking. " },
+      },
+    },
     { name: "null response", value: null },
     { name: "refusal", value: output, stopReason: "refusal" },
     { name: "truncated output", value: output, stopReason: "max_tokens" },
@@ -100,7 +137,8 @@ test("unusable model output always falls back to two complete questions", async 
   for (const item of cases) {
     await t.test(item.name, async () => {
       const generate = createConversationStarterGenerator({
-        apiKey: "test-key", fetch: async () => messageResponse(item.value, item.stopReason),
+        apiKey: "test-key",
+        fetch: async () => messageResponse(item.value, item.stopReason),
       });
       const result = await generate({ fun: "hiking" }, { fun: "hiking" });
       assert.equal(result.usedFallback, true);
@@ -111,10 +149,22 @@ test("unusable model output always falls back to two complete questions", async 
 
 test("malformed JSON and provider authentication errors use fallback questions", async () => {
   for (const response of [
-    new Response(JSON.stringify({ content: [{ type: "text", text: "not JSON" }], stop_reason: "end_turn" }), { headers: { "content-type": "application/json" } }),
-    new Response(JSON.stringify({ error: { type: "authentication_error", message: "test rejection" } }), { status: 401, headers: { "content-type": "application/json" } }),
+    new Response(
+      JSON.stringify({
+        content: [{ type: "text", text: "not JSON" }],
+        stop_reason: "end_turn",
+      }),
+      { headers: { "content-type": "application/json" } }
+    ),
+    new Response(
+      JSON.stringify({ error: { type: "authentication_error", message: "test rejection" } }),
+      { status: 401, headers: { "content-type": "application/json" } }
+    ),
   ]) {
-    const generate = createConversationStarterGenerator({ apiKey: "test-key", fetch: async () => response });
+    const generate = createConversationStarterGenerator({
+      apiKey: "test-key",
+      fetch: async () => response,
+    });
     const result = await generate({ fun: "hiking" }, { fun: "hiking" });
     assert.equal(result.usedFallback, true);
   }
@@ -127,7 +177,13 @@ test("a transient rate limit is retried and can still produce starters", async (
     fetch: async () => {
       calls++;
       return calls === 1
-        ? new Response(JSON.stringify({ error: { type: "rate_limit_error", message: "test limit" } }), { status: 429, headers: { "content-type": "application/json", "retry-after-ms": "1" } })
+        ? new Response(
+            JSON.stringify({ error: { type: "rate_limit_error", message: "test limit" } }),
+            {
+              status: 429,
+              headers: { "content-type": "application/json", "retry-after-ms": "1" },
+            }
+          )
         : messageResponse();
     },
   });
@@ -140,20 +196,36 @@ test("an in-flight shared deadline abort produces fallback questions", async () 
   const controller = new AbortController();
   const generate = createConversationStarterGenerator({
     apiKey: "test-key",
-    fetch: async (_input, init) => new Promise<Response>((_resolve, reject) => {
-      init?.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")), { once: true });
-      controller.abort();
-    }),
+    fetch: async (_input, init) =>
+      new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener(
+          "abort",
+          () => reject(new DOMException("Aborted", "AbortError")),
+          { once: true }
+        );
+        controller.abort();
+      }),
   });
   const result = await generate({ fun: "hiking" }, { fun: "hiking" }, controller.signal);
   assert.equal(result.usedFallback, true);
 });
 
 test("legacy, malformed, and duplicate JSONB values are rejected safely", () => {
-  for (const value of [null, undefined, {}, [], [output.first], [output.first, output.second, output.first], [null, output.second]]) {
+  for (const value of [
+    null,
+    undefined,
+    {},
+    [],
+    [output.first],
+    [output.first, output.second, output.first],
+    [null, output.second],
+  ]) {
     assert.equal(parseConversationStarters(value), null);
   }
-  assert.deepEqual(parseConversationStarters([output.first, { ...output.second, text: "  What's   next? " }]), [output.first, { type: "question", text: "What's next?" }]);
+  assert.deepEqual(
+    parseConversationStarters([output.first, { ...output.second, text: "  What's   next? " }]),
+    [output.first, { type: "question", text: "What's next?" }]
+  );
 });
 
 test("round enrichment loads profiles once, limits concurrency, and keeps starters with their pair", async (t) => {
@@ -161,25 +233,34 @@ test("round enrichment loads profiles once, limits concurrency, and keeps starte
   let active = 0;
   let peak = 0;
   const matches = Array.from({ length: 7 }, (_, index) => ({
-    person1_id: `a-${index}`, person2_id: `b-${index}`, similarity_score: 0.8, emoji: "💖",
+    person1_id: `a-${index}`,
+    person2_id: `b-${index}`,
+    similarity_score: 0.8,
+    emoji: "💖",
   }));
   const profiles = matches.flatMap((match, index) => [
-    { id: match.person1_id, fun: `hobby ${index}` }, { id: match.person2_id, fun: `hobby ${index}` },
+    { id: match.person1_id, fun: `hobby ${index}` },
+    { id: match.person2_id, fun: `hobby ${index}` },
   ]);
   const db = fakeDb(profiles);
-  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
-    const url = new URL(input instanceof Request ? input.url : String(input));
-    assert.equal(url.hostname, "api.anthropic.com");
-    active++;
-    peak = Math.max(peak, active);
-    const body = JSON.parse(String(init?.body));
-    const pair = JSON.parse(body.messages[0].content);
-    await new Promise((resolve) => setTimeout(resolve, 5));
-    active--;
-    return messageResponse({
-      first: { type: "commonality", text: `You both enjoy ${pair.person1.fun}.` }, second: output.second,
-    });
-  });
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async (input: string | URL | Request, init?: RequestInit) => {
+      const url = new URL(input instanceof Request ? input.url : String(input));
+      assert.equal(url.hostname, "api.anthropic.com");
+      active++;
+      peak = Math.max(peak, active);
+      const body = JSON.parse(String(init?.body));
+      const pair = JSON.parse(body.messages[0].content);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      active--;
+      return messageResponse({
+        first: { type: "commonality", text: `You both enjoy ${pair.person1.fun}.` },
+        second: output.second,
+      });
+    }
+  );
   const enriched = await addConversationStarters(matches, db);
   profileReads = db.queries.length;
   assert.equal(profileReads, 1);
@@ -204,11 +285,14 @@ test("profile lookup failure preserves pairs with fallback questions", async (t)
   });
   const matches = [{ person1_id: "a", person2_id: "b", similarity_score: 0.8, emoji: "💖" }];
   const result = await addConversationStarters(matches, db);
-  assert.deepEqual(result, [{ ...matches[0], conversation_starters: getFallbackConversationStarters() }]);
+  assert.deepEqual(result, [
+    { ...matches[0], conversation_starters: getFallbackConversationStarters() },
+  ]);
 });
 
 test("matching imports and cached embeddings skip the local model and OpenAI", async (t) => {
-  const { updateFormResponsesTableWithVectorEmbeddings } = await import("../src/lib/matchmaker/embeddings");
+  const { updateFormResponsesTableWithVectorEmbeddings } =
+    await import("../src/lib/matchmaker/embeddings");
   const { EMBEDDING_DIM } = await import("../src/lib/matchmaker/embedder");
   delete process.env.OPENAI_API_KEY;
   t.mock.method(globalThis, "fetch", async () => {

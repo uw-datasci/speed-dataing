@@ -26,7 +26,7 @@ export const GET = withAuth(async (_request, _context, user) => {
          ON p.user_id = CASE WHEN pm.person1_user_id = $1 THEN pm.person2_user_id ELSE pm.person1_user_id END
       WHERE pm.person1_user_id = $1 OR pm.person2_user_id = $1
       ORDER BY pm.created_at DESC`,
-    [user.id],
+    [user.id]
   );
 
   if (rows.length === 0) {

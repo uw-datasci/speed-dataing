@@ -1,14 +1,22 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-'use client';
+"use client";
 
-import React, { useState, useEffect, useCallback } from 'react';
-import { useSelector } from 'react-redux';
-import { RootState } from '@/store/store';
-import { useRouter } from 'next/navigation';
-import Navbar from '@/app/components/Navbar';
-import Footer from '@/app/components/Footer';
-import axios, { AxiosError } from 'axios';
-import { FaSync, FaHistory, FaUser, FaGraduationCap, FaCalendar, FaLink, FaHeart } from 'react-icons/fa';
+import React, { useState, useEffect, useCallback } from "react";
+import { useSelector } from "react-redux";
+import { RootState } from "@/store/store";
+import { useRouter } from "next/navigation";
+import Navbar from "@/app/components/Navbar";
+import Footer from "@/app/components/Footer";
+import axios, { AxiosError } from "axios";
+import {
+  FaSync,
+  FaHistory,
+  FaUser,
+  FaGraduationCap,
+  FaCalendar,
+  FaLink,
+  FaHeart,
+} from "react-icons/fa";
 
 interface Match {
   matchedUserId: string;
@@ -31,22 +39,24 @@ const HistoryPage = () => {
     try {
       setLoading(true);
       setError(null);
-      
-      const response = await axios.get('/api/user/history');
-      
+
+      const response = await axios.get("/api/user/history");
+
       if (response.data.matches) {
         setMatches(response.data.matches);
       } else {
         setMatches([]);
       }
     } catch (error: unknown) {
-      console.error('[History Page] Error fetching history:', error);
+      console.error("[History Page] Error fetching history:", error);
       const axiosError = error as AxiosError;
       if (axiosError.response?.status === 401) {
-        router.push('/');
+        router.push("/");
         return;
       }
-      setError((axiosError.response?.data as { error?: string })?.error || 'Failed to fetch history');
+      setError(
+        (axiosError.response?.data as { error?: string })?.error || "Failed to fetch history"
+      );
     } finally {
       setLoading(false);
     }
@@ -60,10 +70,10 @@ const HistoryPage = () => {
 
   useEffect(() => {
     if (!user) {
-      router.push('/');
+      router.push("/");
       return;
     }
-    
+
     fetchHistory();
   }, [user, router, fetchHistory]);
 
@@ -78,7 +88,7 @@ const HistoryPage = () => {
   return (
     <div className="min-h-screen bg-valentine-light">
       <Navbar />
-      
+
       <div className="container mx-auto px-4 py-8">
         <div className="max-w-6xl mx-auto">
           {/* Header */}
@@ -93,7 +103,7 @@ const HistoryPage = () => {
                 disabled={isRefreshing}
                 className="bg-valentine-red text-white px-4 py-2 rounded-lg hover:bg-valentine-pink transition-colors flex items-center gap-2 disabled:opacity-50"
               >
-                <FaSync className={`${isRefreshing ? 'animate-spin' : ''}`} />
+                <FaSync className={`${isRefreshing ? "animate-spin" : ""}`} />
                 Refresh
               </button>
             </div>
@@ -124,9 +134,12 @@ const HistoryPage = () => {
             ) : matches.length === 0 ? (
               <div className="p-8 text-center">
                 <FaHeart className="text-4xl text-gray-400 mx-auto mb-4" />
-                <h3 className="text-xl font-semibold text-gray-600 mb-2">No Previous Matches</h3>
+                <h3 className="text-xl font-semibold text-gray-600 mb-2">
+                  No Previous Matches
+                </h3>
                 <p className="text-gray-500">
-                  You haven&apos;t been matched with anyone yet. Come back later to see your matches!
+                  You haven&apos;t been matched with anyone yet. Come back later to see your
+                  matches!
                 </p>
               </div>
             ) : (
@@ -136,7 +149,7 @@ const HistoryPage = () => {
                     Previous Matches ({matches.length})
                   </h3>
                 </div>
-                
+
                 <div className="overflow-x-auto">
                   <table className="min-w-full divide-y divide-gray-200">
                     <thead className="bg-gray-50">
@@ -182,14 +195,10 @@ const HistoryPage = () => {
                             </div>
                           </td>
                           <td className="px-6 py-4 whitespace-nowrap">
-                            <div className="text-sm text-gray-900">
-                              {match.program}
-                            </div>
+                            <div className="text-sm text-gray-900">{match.program}</div>
                           </td>
                           <td className="px-6 py-4 whitespace-nowrap">
-                            <div className="text-sm text-gray-900">
-                              {match.year}
-                            </div>
+                            <div className="text-sm text-gray-900">{match.year}</div>
                           </td>
                           <td className="px-6 py-4 whitespace-nowrap">
                             <div className="text-sm text-gray-900">
@@ -219,7 +228,7 @@ const HistoryPage = () => {
           </div>
         </div>
       </div>
-      
+
       <Footer />
     </div>
   );

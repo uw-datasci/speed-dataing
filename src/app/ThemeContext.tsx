@@ -21,7 +21,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
           setTheme(data.theme);
         }
       })
-      .catch(() => {/* keep default */});
+      .catch(() => {
+        /* keep default */
+      });
   }, []);
 
   // Apply theme to <html>
@@ -29,12 +31,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     document.documentElement.setAttribute("data-theme", theme);
   }, [theme]);
 
-  return (
-    <ThemeContext.Provider value={{ theme }}>
-      {children}
-    </ThemeContext.Provider>
-  );
+  return <ThemeContext.Provider value={{ theme }}>{children}</ThemeContext.Provider>;
 }
 
 export const useTheme = () => useContext(ThemeContext);
-

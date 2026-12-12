@@ -16,8 +16,11 @@ export const GET = withRaft(async () => {
     // Default to inactive so the form stays closed, but keep a record of the failure.
     await RaftClient.getInstance().reportError(
       new Error("Failed to fetch session state"),
-      { route: "/api/form-status", details: error instanceof Error ? error.message : String(error) },
-      "warning",
+      {
+        route: "/api/form-status",
+        details: error instanceof Error ? error.message : String(error),
+      },
+      "warning"
     );
     return RaftResponse.ok({
       isActive: false,

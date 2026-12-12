@@ -2,10 +2,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { FaTimes, FaSearch } from "react-icons/fa";
-import {
-  searchParticipants,
-  type ParticipantSummary,
-} from "@/lib/manual-pairs";
+import { searchParticipants, type ParticipantSummary } from "@/lib/manual-pairs";
 
 /** Long enough that a single keystroke does not fire a query. */
 const DEBOUNCE_MS = 300;
@@ -155,9 +152,7 @@ export default function ParticipantPicker({
             <p className="truncate font-semibold text-valentine-red">
               {value.name}
               {value.pronouns && (
-                <span className="ml-2 text-xs font-normal text-gray-500">
-                  {value.pronouns}
-                </span>
+                <span className="ml-2 text-xs font-normal text-gray-500">{value.pronouns}</span>
               )}
             </p>
             <p className="truncate text-sm text-gray-600">{value.email}</p>

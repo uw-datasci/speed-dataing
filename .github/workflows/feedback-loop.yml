@@ -60,7 +60,7 @@ jobs:
     with:
       infisical-project-slug: uwdsc-54e-y
       node-version: "22"
-      pnpm-version: "12.8.1"   # same as packageManager in package.json
+      pnpm-version: "12.8.1" # same as packageManager in package.json
       lint-command: pnpm lint
       typecheck-command: pnpm exec tsc --noEmit
     secrets:
@@ -83,7 +83,7 @@ jobs:
     with:
       infisical-project-slug: uwdsc-54e-y
       node-version: "22"
-      pnpm-version: "12.8.1"   # same as packageManager in package.json
+      pnpm-version: "12.8.1" # same as packageManager in package.json
       lint-command: pnpm lint
       typecheck-command: pnpm exec tsc --noEmit
     secrets:

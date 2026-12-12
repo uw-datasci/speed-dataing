@@ -37,9 +37,7 @@ export async function getAuthenticatedUser(): Promise<AuthenticatedUser | null> 
  * Server-side guard: redirects to the main club site's login page when no
  * session is present. Returns the authenticated user on success.
  */
-export async function requireSession(
-  returnTo?: string,
-): Promise<AuthenticatedUser> {
+export async function requireSession(returnTo?: string): Promise<AuthenticatedUser> {
   const user = await getAuthenticatedUser();
   if (!user) {
     const loginUrl = new URL("/login", authConfig.mainSiteUrl);
@@ -53,9 +51,7 @@ export async function requireSession(
  * Like requireSession but additionally requires the admin role.
  * Redirects to /unauthorized otherwise.
  */
-export async function requireAdmin(
-  returnTo?: string,
-): Promise<AuthenticatedUser> {
+export async function requireAdmin(returnTo?: string): Promise<AuthenticatedUser> {
   const user = await requireSession(returnTo);
   if (!user.isAdmin) redirect("/unauthorized");
   return user;

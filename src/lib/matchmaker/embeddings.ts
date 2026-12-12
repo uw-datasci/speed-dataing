@@ -79,7 +79,7 @@ export async function updateFormResponsesTableWithVectorEmbeddings(db: Queryable
   const rows = await db.query<Participant>(
     `SELECT id, program, year, career, friend_traits, self_desc, goal, fun, music,
             class_seat, evil_hobby, most_likely_to, caught_watching, vector_embedding
-       FROM form_responses`,
+       FROM form_responses`
   );
 
   const ids: string[] = [];
@@ -119,7 +119,7 @@ export async function updateFormResponsesTableWithVectorEmbeddings(db: Queryable
         SET vector_embedding = v.vec::float8[]
        FROM unnest($1::uuid[], $2::text[]) AS v(id, vec)
       WHERE r.id = v.id`,
-    [ids, vectors],
+    [ids, vectors]
   );
   console.log(`Saved ${ids.length} new embeddings.`);
 }
@@ -133,7 +133,7 @@ export async function handleOddParticipant(db: Queryable = defaultDb) {
   const [{ real, placeholders }] = await db.query<{ real: number; placeholders: number }>(
     `SELECT count(*) FILTER (WHERE NOT is_placeholder)::int AS real,
             count(*) FILTER (WHERE is_placeholder)::int AS placeholders
-       FROM form_responses`,
+       FROM form_responses`
   );
   const needsPlaceholder = real % 2 === 1;
 
@@ -146,10 +146,23 @@ export async function handleOddParticipant(db: Queryable = defaultDb) {
          caught_watching
        ) VALUES (true, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
       [
-        p.email, p.name, p.pronouns, p.program, p.year, p.social_media_links, p.career,
-        p.friend_traits, p.self_desc, p.goal, p.fun, p.music, p.class_seat, p.evil_hobby,
-        p.most_likely_to, p.caught_watching,
-      ],
+        p.email,
+        p.name,
+        p.pronouns,
+        p.program,
+        p.year,
+        p.social_media_links,
+        p.career,
+        p.friend_traits,
+        p.self_desc,
+        p.goal,
+        p.fun,
+        p.music,
+        p.class_seat,
+        p.evil_hobby,
+        p.most_likely_to,
+        p.caught_watching,
+      ]
     );
     console.log("Odd number of participants: added the placeholder participant.");
   } else if (!needsPlaceholder && placeholders > 0) {
@@ -168,15 +181,15 @@ export async function handleOddParticipant(db: Queryable = defaultDb) {
  */
 export async function matchParticipants(
   manualPairs: { person1_id: string; person2_id: string }[] = [],
-  db: Queryable = defaultDb,
+  db: Queryable = defaultDb
 ): Promise<Match[]> {
   const allRows = await db.query<ParticipantRow>(
-    "SELECT id, user_id, email, vector_embedding, pronouns, intention FROM form_responses ORDER BY id",
+    "SELECT id, user_id, email, vector_embedding, pronouns, intention FROM form_responses ORDER BY id"
   );
   if (allRows.length === 0) return [];
 
   const participantIndices = new Map(
-    allRows.map((participant, index) => [participant.id, index]),
+    allRows.map((participant, index) => [participant.id, index])
   );
   const manuallyPairedIds = new Set<string>();
   const matches: Match[] = [];
@@ -208,7 +221,7 @@ export async function matchParticipants(
   const rows = allRows.filter((participant) => !manuallyPairedIds.has(participant.id));
   if (manualPairs.length > 0) {
     console.log(
-      `Reserved ${manualPairs.length} fixed manual pair(s); ${manuallyPairedIds.size} participants excluded from automatic matching.`,
+      `Reserved ${manualPairs.length} fixed manual pair(s); ${manuallyPairedIds.size} participants excluded from automatic matching.`
     );
   }
 
@@ -261,7 +274,7 @@ export async function matchParticipants(
   // Released pairs from earlier rounds, keyed by SSO user id: responses are
   // deleted between rounds, but a person's user id never changes.
   const alreadyMatched = await db.query<{ person1_user_id: string; person2_user_id: string }>(
-    "SELECT person1_user_id, person2_user_id FROM previous_matches",
+    "SELECT person1_user_id, person2_user_id FROM previous_matches"
   );
   const prevMap = new Map<string, Set<string>>();
   for (const { person1_user_id: a, person2_user_id: b } of alreadyMatched) {
@@ -289,7 +302,7 @@ export async function matchParticipants(
   nonIntentionPairs.sort((a, b) => b.sim - a.sim);
 
   console.log(
-    `Total pairs: ${pairs.length}, Intention-compatible: ${intentionPairs.length}, Non-compatible: ${nonIntentionPairs.length}`,
+    `Total pairs: ${pairs.length}, Intention-compatible: ${intentionPairs.length}, Non-compatible: ${nonIntentionPairs.length}`
   );
 
   // Track who has been matched
@@ -306,7 +319,7 @@ export async function matchParticipants(
     // skip if they've met before
     if (metBefore(i, j)) {
       console.log(
-        `Skipping pair (${rows[i].email}, ${rows[j].email}) - already matched before`,
+        `Skipping pair (${rows[i].email}, ${rows[j].email}) - already matched before`
       );
       continue;
     }
@@ -326,14 +339,14 @@ export async function matchParticipants(
     console.log(
       `✓ Matched (INTENTION): ${rows[i].email} [${gender1}, pref=${
         rows[i].intention
-      }] ↔ ${rows[j].email} [${gender2}, pref=${rows[j].intention}] (sim: ${sim.toFixed(4)})`,
+      }] ↔ ${rows[j].email} [${gender2}, pref=${rows[j].intention}] (sim: ${sim.toFixed(4)})`
     );
 
     if (used.size === rows.length) break;
   }
 
   console.log(
-    `\nPhase 1 complete: ${matches.length} matches, ${used.size}/${rows.length} participants matched`,
+    `\nPhase 1 complete: ${matches.length} matches, ${used.size}/${rows.length} participants matched`
   );
 
   // PHASE 2: Match remaining participants by similarity only (ignoring intention)
@@ -349,7 +362,7 @@ export async function matchParticipants(
       // skip if they've met before
       if (metBefore(i, j)) {
         console.log(
-          `Skipping pair (${rows[i].email}, ${rows[j].email}) - already matched before`,
+          `Skipping pair (${rows[i].email}, ${rows[j].email}) - already matched before`
         );
         continue;
       }
@@ -369,7 +382,7 @@ export async function matchParticipants(
       console.log(
         `○ Matched (FALLBACK): ${rows[i].email} [${gender1}, pref=${
           rows[i].intention
-        }] ↔ ${rows[j].email} [${gender2}, pref=${rows[j].intention}] (sim: ${sim.toFixed(4)})`,
+        }] ↔ ${rows[j].email} [${gender2}, pref=${rows[j].intention}] (sim: ${sim.toFixed(4)})`
       );
 
       if (used.size === rows.length) break;
@@ -383,11 +396,11 @@ export async function matchParticipants(
   if (used.size < rows.length) {
     console.warn(`WARNING: ${rows.length - used.size} participants could not be matched!`);
     const unmatchedIndices = Array.from({ length: rows.length }, (_, i) => i).filter(
-      (i) => !used.has(i),
+      (i) => !used.has(i)
     );
     unmatchedIndices.forEach((i) => {
       console.warn(
-        `  - ${rows[i].email} [${getGender(rows[i].pronouns)}, pref=${rows[i].intention}]`,
+        `  - ${rows[i].email} [${getGender(rows[i].pronouns)}, pref=${rows[i].intention}]`
       );
     });
   }
@@ -399,7 +412,10 @@ export async function matchParticipants(
  * match (score, emoji, conversation starters) in one statement. Pass a
  * transaction so the clear and insert land together.
  */
-export async function replaceCurrMatches(matches: Match[], db: Queryable = defaultDb): Promise<Match[]> {
+export async function replaceCurrMatches(
+  matches: Match[],
+  db: Queryable = defaultDb
+): Promise<Match[]> {
   await db.query("DELETE FROM curr_matches");
   if (matches.length === 0) return [];
 
@@ -412,8 +428,10 @@ export async function replaceCurrMatches(matches: Match[], db: Queryable = defau
       matches.map((m) => m.person2_id),
       matches.map((m) => m.similarity_score),
       matches.map((m) => m.emoji),
-      matches.map((m) => (m.conversation_starters ? JSON.stringify(m.conversation_starters) : null)),
-    ],
+      matches.map((m) =>
+        m.conversation_starters ? JSON.stringify(m.conversation_starters) : null
+      ),
+    ]
   );
   console.log(`Inserted ${inserted.length} matches into curr_matches.`);
   return inserted;

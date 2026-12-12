@@ -14,7 +14,7 @@ export const GET = withAuth(
               count(*) FILTER (WHERE pronouns ILIKE $2)::int AS women
          FROM form_responses
         WHERE NOT is_placeholder`,
-      [MEN_PRONOUN_PATTERN, WOMEN_PRONOUN_PATTERN],
+      [MEN_PRONOUN_PATTERN, WOMEN_PRONOUN_PATTERN]
     );
 
     return RaftResponse.ok(
@@ -23,8 +23,8 @@ export const GET = withAuth(
         women: counts?.women ?? 0,
         lastUpdated: new Date().toISOString(),
       },
-      { headers: { "Cache-Control": "no-store" } },
+      { headers: { "Cache-Control": "no-store" } }
     );
   },
-  { admin: true },
+  { admin: true }
 );

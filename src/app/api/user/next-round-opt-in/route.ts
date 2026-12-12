@@ -8,7 +8,7 @@ async function ensureMatchesReleased(): Promise<Response | null> {
   if ((await getSessionState()) !== "matches_released") {
     return RaftResponse.json(
       { error: "Next-round opt-in is only available after matches are released" },
-      409,
+      409
     );
   }
   return null;
@@ -20,7 +20,7 @@ export const GET = withAuth(async (_request, _context, user) => {
 
   const row = await queryOne<{ stay_in_database: boolean }>(
     "SELECT stay_in_database FROM form_responses WHERE user_id = $1",
-    [user.id],
+    [user.id]
   );
 
   if (!row) return RaftResponse.ok({ hasResponse: false, optedIn: false });
@@ -43,7 +43,7 @@ export const POST = withAuth(async (request, _context, user) => {
 
   const updated = await queryOne<{ id: string }>(
     "UPDATE form_responses SET stay_in_database = $2 WHERE user_id = $1 RETURNING id",
-    [user.id, optedIn],
+    [user.id, optedIn]
   );
   if (!updated) return RaftResponse.notFound("Submit a response before opting in");
 

@@ -9,6 +9,8 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "test": "node --conditions=react-server --import tsx --test tests/*.test.ts",
     "migrate": "node scripts/migrate.js up",
     "migrate:down": "node scripts/migrate.js down",
@@ -51,6 +53,7 @@
     "db-migrate-pg": "^1.7.1",
     "eslint": "^9",
     "eslint-config-next": "16.5.1",
+    "prettier": "^3.10.2",
     "tsx": "^4.23.15",
     "typescript": "^5.8.3"
   },

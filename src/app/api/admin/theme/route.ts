@@ -13,5 +13,5 @@ export const PUT = withAuth(
     await setSetting("theme", theme);
     return RaftResponse.ok({ success: true, theme });
   },
-  { admin: true },
+  { admin: true }
 );

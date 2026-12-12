@@ -12,7 +12,8 @@ import { lockSessionState, setSetting, type SessionState, type SettingRow } from
  * Every action runs inside one transaction holding the session_state row lock,
  * so a round's data changes all land together or not at all.
  */
-export type RoundAction = "start_form" | "start_matching" | "release_matches" | "reset" | "wipe";
+export type RoundAction =
+  "start_form" | "start_matching" | "release_matches" | "reset" | "wipe";
 
 export const ROUND_ACTIONS: readonly RoundAction[] = [
   "start_form",
@@ -47,7 +48,13 @@ export interface RoundSummary {
 }
 
 export type RoundActionResult =
-  | { ok: true; previousState: SessionState; newState: SessionState; setting: SettingRow; summary: RoundSummary }
+  | {
+      ok: true;
+      previousState: SessionState;
+      newState: SessionState;
+      setting: SettingRow;
+      summary: RoundSummary;
+    }
   | { ok: false; status: 400 | 409; body: Record<string, unknown> };
 
 export function isRoundAction(value: unknown): value is RoundAction {
@@ -70,7 +77,7 @@ async function clearRoundState(tx: Queryable) {
 export async function applyRoundAction(
   tx: Queryable,
   action: RoundAction,
-  options: RoundActionOptions = {},
+  options: RoundActionOptions = {}
 ): Promise<RoundActionResult> {
   const previousState = await lockSessionState(tx);
   const summary: RoundSummary = {};
@@ -85,7 +92,10 @@ export async function applyRoundAction(
         return {
           ok: false,
           status: 409,
-          body: { error: `Can't ${action.replace("_", " ")} from ${previousState}`, currentState: previousState },
+          body: {
+            error: `Can't ${action.replace("_", " ")} from ${previousState}`,
+            currentState: previousState,
+          },
         };
       }
 
@@ -94,7 +104,10 @@ export async function applyRoundAction(
           return {
             ok: false,
             status: 409,
-            body: { error: "Run matching before releasing matches", currentState: previousState },
+            body: {
+              error: "Run matching before releasing matches",
+              currentState: previousState,
+            },
           };
         }
         // Archive on release (not on every matching run), keyed by SSO user id so
@@ -107,7 +120,7 @@ export async function applyRoundAction(
              JOIN form_responses b ON b.id = m.person2_id
             WHERE a.user_id IS NOT NULL AND b.user_id IS NOT NULL
            ON CONFLICT DO NOTHING
-           RETURNING id`,
+           RETURNING id`
         );
         summary.archivedMatches = archived.length;
       }
@@ -123,7 +136,8 @@ export async function applyRoundAction(
             ok: false,
             status: 409,
             body: {
-              error: "Resetting now deletes responses that did not opt in. Confirm the reset to continue.",
+              error:
+                "Resetting now deletes responses that did not opt in. Confirm the reset to continue.",
               requiresConfirmation: true,
             },
           };
@@ -133,9 +147,11 @@ export async function applyRoundAction(
           tx,
           `WITH gone AS (
              DELETE FROM form_responses WHERE NOT stay_in_database AND NOT is_placeholder RETURNING 1
-           ) SELECT count(*)::int AS n FROM gone`,
+           ) SELECT count(*)::int AS n FROM gone`
         );
-        await tx.query("UPDATE form_responses SET stay_in_database = false WHERE stay_in_database");
+        await tx.query(
+          "UPDATE form_responses SET stay_in_database = false WHERE stay_in_database"
+        );
       }
       await clearRoundState(tx);
       newState = "idle";
@@ -154,7 +170,7 @@ export async function applyRoundAction(
       // Released history in previous_matches is kept, so past pairs never repeat.
       summary.deletedResponses = await count(
         tx,
-        "WITH gone AS (DELETE FROM form_responses RETURNING 1) SELECT count(*)::int AS n FROM gone",
+        "WITH gone AS (DELETE FROM form_responses RETURNING 1) SELECT count(*)::int AS n FROM gone"
       );
       newState = "idle";
       break;

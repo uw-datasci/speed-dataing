@@ -11,7 +11,7 @@ export const GET = withRaft(async () => {
     await RaftClient.getInstance().reportError(
       new Error("Failed to fetch site theme"),
       { route: "/api/theme", details: error instanceof Error ? error.message : String(error) },
-      "warning",
+      "warning"
     );
     return RaftResponse.ok({ theme: "default" });
   }

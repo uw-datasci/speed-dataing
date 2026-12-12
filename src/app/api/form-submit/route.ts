@@ -10,7 +10,14 @@ const ALREADY_SUBMITTED = {
 };
 
 /** Free-text answers capped at 500 characters (also enforced by CHECK constraints). */
-const LONG_TEXT_FIELDS = ["career", "friend_traits", "self_desc", "goal", "fun", "music"] as const;
+const LONG_TEXT_FIELDS = [
+  "career",
+  "friend_traits",
+  "self_desc",
+  "goal",
+  "fun",
+  "music",
+] as const;
 const MAX_TEXT_LENGTH = 500;
 
 type FormBody = Record<string, unknown>;
@@ -57,11 +64,13 @@ export const POST = withAuth(async (request, _context, user) => {
     return RaftResponse.json({ error: "Missing required fields", missingFields }, 400);
   }
 
-  const tooLong = LONG_TEXT_FIELDS.filter((field) => (text(body[field])?.length ?? 0) > MAX_TEXT_LENGTH);
+  const tooLong = LONG_TEXT_FIELDS.filter(
+    (field) => (text(body[field])?.length ?? 0) > MAX_TEXT_LENGTH
+  );
   if (tooLong.length > 0) {
     return RaftResponse.badRequest(
       `Please keep your responses under ${MAX_TEXT_LENGTH} characters: ${tooLong.join(", ")}`,
-      `${tooLong[0]} is too long`,
+      `${tooLong[0]} is too long`
     );
   }
 
@@ -96,7 +105,7 @@ export const POST = withAuth(async (request, _context, user) => {
         text(body.most_likely_to),
         text(body.caught_watching),
         intOrNull(body.intention),
-      ],
+      ]
     );
 
     return RaftResponse.ok({

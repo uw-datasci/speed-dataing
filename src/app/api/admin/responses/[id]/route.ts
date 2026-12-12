@@ -17,11 +17,11 @@ export const DELETE = withAuth<Ctx>(
 
     const deleted = await queryOne<{ id: string; name: string }>(
       "DELETE FROM form_responses WHERE id = $1 AND NOT is_placeholder RETURNING id, name",
-      [id],
+      [id]
     );
     if (!deleted) return RaftResponse.notFound("Response not found");
 
     return RaftResponse.ok({ success: true, deleted });
   },
-  { admin: true },
+  { admin: true }
 );

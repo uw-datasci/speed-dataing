@@ -1,13 +1,21 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Queryable } from "../src/lib/db";
-import { applyRoundAction, FORWARD_TRANSITIONS, isRoundAction, type RoundAction } from "../src/lib/round";
+import {
+  applyRoundAction,
+  FORWARD_TRANSITIONS,
+  isRoundAction,
+  type RoundAction,
+} from "../src/lib/round";
 
 /**
  * A scripted transaction: answers each statement by pattern and records the SQL,
  * so tests can check which writes an action makes without a real database.
  */
-function fakeTx(state: string, opts: { currMatches?: number; archived?: number; deleted?: number } = {}) {
+function fakeTx(
+  state: string,
+  opts: { currMatches?: number; archived?: number; deleted?: number } = {}
+) {
   const statements: string[] = [];
   const tx: Queryable = {
     async query<T>(text: string): Promise<T[]> {
@@ -22,7 +30,15 @@ function fakeTx(state: string, opts: { currMatches?: number; archived?: number; 
       }
       if (sql.startsWith("WITH gone AS")) return [{ n: opts.deleted ?? 0 }] as T[];
       if (sql.startsWith("INSERT INTO settings")) {
-        return [{ id: 1, key: "session_state", value: "__set__", created_at: new Date(), updated_at: new Date() }] as T[];
+        return [
+          {
+            id: 1,
+            key: "session_state",
+            value: "__set__",
+            created_at: new Date(),
+            updated_at: new Date(),
+          },
+        ] as T[];
       }
       return [] as T[];
     },
@@ -76,7 +92,9 @@ test("release needs matches, and archives them to previous_matches only on relea
 test("reset after release needs confirmation, then keeps only opt-ins and clears the round", async () => {
   const unconfirmed = fakeTx("matches_released");
   const refused = await applyRoundAction(unconfirmed.tx, "reset");
-  assert.ok(!refused.ok && refused.status === 409 && refused.body.requiresConfirmation === true);
+  assert.ok(
+    !refused.ok && refused.status === 409 && refused.body.requiresConfirmation === true
+  );
   assert.ok(!unconfirmed.wrote("DELETE"), "nothing is deleted without confirmation");
 
   const { tx, statements, wrote } = fakeTx("matches_released", { deleted: 5 });
@@ -84,7 +102,9 @@ test("reset after release needs confirmation, then keeps only opt-ins and clears
   assert.ok(result.ok);
   assert.equal(result.newState, "idle");
   assert.equal(result.summary.deletedResponses, 5);
-  assert.ok(statements.some((s) => /DELETE FROM form_responses WHERE NOT stay_in_database/.test(s)));
+  assert.ok(
+    statements.some((s) => /DELETE FROM form_responses WHERE NOT stay_in_database/.test(s))
+  );
   assert.ok(wrote("UPDATE form_responses SET stay_in_database = false"));
   assert.ok(wrote("DELETE FROM curr_matches"), "stale matches are cleared");
   assert.ok(wrote("DELETE FROM manual_match_pairs"));

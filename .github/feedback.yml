@@ -13,6 +13,17 @@ dev_team: event-tech
 agent:
   enabled: true
   max_files: 5
-  never_touch: [scripts/*.sql, src/lib/auth/**, src/app/api/auth/**, middleware.ts, vercel.json, .github/**, package.json, pnpm-lock.yaml, pnpm-workspace.yaml]
+  never_touch:
+    [
+      scripts/*.sql,
+      src/lib/auth/**,
+      src/app/api/auth/**,
+      middleware.ts,
+      vercel.json,
+      .github/**,
+      package.json,
+      pnpm-lock.yaml,
+      pnpm-workspace.yaml,
+    ]
 project:
   number: 29

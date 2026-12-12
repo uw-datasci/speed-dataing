@@ -15,24 +15,20 @@ import { authConfig } from "./config";
  */
 export async function createAuthServerClient() {
   const cookieStore = await cookies();
-  return createServerClient(
-    authConfig.supabaseUrl,
-    authConfig.supabasePublishableKey,
-    {
-      cookies: {
-        getAll() {
-          return cookieStore.getAll();
-        },
-        setAll(cookiesToSet) {
-          try {
-            for (const { name, value, options } of cookiesToSet) {
-              cookieStore.set(name, value, options as CookieOptions);
-            }
-          } catch {
-            // Called from a Server Component - the proxy refreshes instead.
+  return createServerClient(authConfig.supabaseUrl, authConfig.supabasePublishableKey, {
+    cookies: {
+      getAll() {
+        return cookieStore.getAll();
+      },
+      setAll(cookiesToSet) {
+        try {
+          for (const { name, value, options } of cookiesToSet) {
+            cookieStore.set(name, value, options as CookieOptions);
           }
-        },
+        } catch {
+          // Called from a Server Component - the proxy refreshes instead.
+        }
       },
     },
-  );
+  });
 }
