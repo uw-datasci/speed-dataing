@@ -39,7 +39,7 @@ if (!isProduction && !isCI) {
 
   if (!envLoaded) {
     console.warn("⚠ Warning: .env.local not found");
-    console.warn("  Run `pnpm pull-secrets` or set DATABASE_URL in your environment\n");
+    console.warn("  Add DATABASE_URL to .env.local or set it in your environment\n");
   }
 } else {
   console.log(`✓ Running in ${isProduction ? "production" : "CI"} mode`);

@@ -16,15 +16,15 @@ and export a classic GitHub PAT with the `read:packages` scope from your shell p
 ```bash
 export NODE_AUTH_TOKEN=<a GitHub PAT with the read:packages scope>
 pnpm install
-pnpm pull-secrets
 pnpm dev
 ```
 
-`pnpm pull-secrets` writes the app's secrets from Infisical to `.env.local`. First
-copy `.env.example` to `.env` and fill in an Infisical machine identity
+`pnpm dev` injects the app's secrets from Infisical at runtime with `infisical run`
+(`scripts/with-secrets.js`), so they are never written to disk. First copy
+`.env.example` to `.env` and fill in an Infisical machine identity
 (`INFISICAL_CLIENT_ID` / `INFISICAL_CLIENT_SECRET`), or leave those blank to log in as
 yourself. Secrets come from the `/speed-dataing` path (`APP_NAME`) of the `dev`
-environment, and re-running the script overwrites `.env.local`.
+environment. If you still have a `.env.local` from the old `pnpm pull-secrets`, delete it.
 
 Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
 
