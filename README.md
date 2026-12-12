@@ -40,11 +40,14 @@ Quality Gate, so problems surface before a PR does:
 | Hook       | Runs                                                                                                                                           | Time          |
 | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
 | pre-commit | `lint-staged` (prettier `--write` on staged files, plus `eslint --fix` on staged `.ts`/`.tsx`, re-staged automatically), then `pnpm typecheck` | a few seconds |
-| pre-push   | `pnpm check`: prettier `--check`, lint, typecheck, `pnpm test`, then `next build` (secrets injected from Infisical)                            | ~30–60s       |
+| pre-push   | `pnpm check`: prettier `--check`, lint, typecheck, `pnpm test`, then `pnpm build:local` (with secrets injected from Infisical)                 | ~30–60s       |
 
 Run `pnpm check` yourself at any time, and `pnpm format` to format the whole repo. Skip a hook
 once with `git commit --no-verify` or `git push --no-verify` (CI still runs the same checks).
 Don't run `pnpm ci`: that's pnpm's built-in clean install, and it deletes `node_modules`.
+
+`pnpm build:local` builds with secrets injected from Infisical; plain `pnpm build` is what CI
+and Vercel run, with their own environment, so it fails locally on missing secrets.
 
 **GitHub Desktop / VS Code Source Control.** The hooks run there too. On macOS, GUI apps don't
 load your shell profile, so if Node or pnpm comes from nvm, fnm, or `PNPM_HOME`, the hook fails
