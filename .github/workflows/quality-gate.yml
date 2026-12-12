@@ -1,0 +1,104 @@
+name: CI Quality Gate
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: 24
+  PNPM_VERSION: 12.8.1
+  INFISICAL_PROJECT_SLUG: uwdsc-54e-y
+  INFISICAL_SECRET_PATH: /speed-dataing
+
+jobs:
+  setup:
+    name: Setup Variables
+    runs-on: ubuntu-latest
+    outputs:
+      node-version: ${{ env.NODE_VERSION }}
+      pnpm-version: ${{ env.PNPM_VERSION }}
+      infisical-project-slug: ${{ env.INFISICAL_PROJECT_SLUG }}
+      infisical-secret-path: ${{ env.INFISICAL_SECRET_PATH }}
+    steps:
+      - name: Output variables
+        run: echo "Variables mapped to outputs."
+
+  code-quality:
+    name: Code Quality
+    needs: setup
+    uses: uw-datasci/nexus-workflows/.github/workflows/quality-gate.yml@v4
+    with:
+      node-version: ${{ needs.setup.outputs.node-version }}
+      pnpm-version: ${{ needs.setup.outputs.pnpm-version }}
+      lint-command: pnpm lint && pnpm format:check
+      typecheck-command: pnpm typecheck
+
+  # Mocked tests (no credentials, no network), so no secrets are pulled here.
+  test:
+    name: Tests
+    needs: setup
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Checkout Repo
+        uses: actions/checkout@v6
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: ${{ needs.setup.outputs.pnpm-version }}
+          run_install: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: ${{ needs.setup.outputs.node-version }}
+          cache: pnpm
+          registry-url: https://npm.pkg.github.com
+          scope: "@uw-datasci"
+
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Run Tests
+        run: pnpm test
+
+  build:
+    name: Build
+    needs: [setup, code-quality, test]
+    uses: uw-datasci/nexus-workflows/.github/workflows/build-node.yml@v4
+    with:
+      node-version: ${{ needs.setup.outputs.node-version }}
+      pnpm-version: ${{ needs.setup.outputs.pnpm-version }}
+      build-command: pnpm build
+      infisical-project-slug: ${{ needs.setup.outputs.infisical-project-slug }}
+      infisical-secret-path: ${{ needs.setup.outputs.infisical-secret-path }}
+    secrets:
+      INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}
+      INFISICAL_CLIENT_SECRET: ${{ secrets.INFISICAL_CLIENT_SECRET }}
+
+  quality-summary:
+    name: Quality Gate Summary
+    runs-on: ubuntu-latest
+    needs: [code-quality, test, build]
+    if: always()
+    permissions:
+      pull-requests: write
+      contents: read
+
+    steps:
+      - name: Post Quality Gate Summary
+        uses: uw-datasci/nexus-quality-summary@v3
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          code-quality-result: ${{ needs.code-quality.result }}
+          build-result: ${{ needs.build.result }}

@@ -12,10 +12,19 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "node --conditions=react-server --import tsx --test tests/*.test.ts",
+    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && node scripts/with-secrets.js -- next build",
     "migrate": "node scripts/migrate.js up",
     "migrate:down": "node scripts/migrate.js down",
     "migrate:check": "node scripts/migrate.js check",
-    "migrate:create": "node scripts/migrate.js create"
+    "migrate:create": "node scripts/migrate.js create",
+    "prepare": "husky"
+  },
+  "lint-staged": {
+    "*.{ts,tsx}": [
+      "prettier --write",
+      "eslint --fix --no-warn-ignored"
+    ],
+    "*.{js,mjs,cjs,json,md,yml,yaml,css}": "prettier --write"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.8.0",
@@ -53,6 +62,8 @@
     "db-migrate-pg": "^1.7.1",
     "eslint": "^9",
     "eslint-config-next": "16.5.1",
+    "husky": "^9.1.7",
+    "lint-staged": "^17.7.0",
     "prettier": "^3.10.2",
     "tsx": "^4.23.15",
     "typescript": "^5.8.3"

@@ -32,6 +32,34 @@ You can start editing the page by modifying `app/page.tsx`. The page auto-update
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
+## Git hooks
+
+`pnpm install` sets up [husky](https://typicode.github.io/husky/) hooks that mirror the CI
+Quality Gate, so problems surface before a PR does:
+
+| Hook       | Runs                                                                                                                                           | Time          |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
+| pre-commit | `lint-staged` (prettier `--write` on staged files, plus `eslint --fix` on staged `.ts`/`.tsx`, re-staged automatically), then `pnpm typecheck` | a few seconds |
+| pre-push   | `pnpm check`: prettier `--check`, lint, typecheck, `pnpm test`, then `next build` (secrets injected from Infisical)                            | ~30–60s       |
+
+Run `pnpm check` yourself at any time, and `pnpm format` to format the whole repo. Skip a hook
+once with `git commit --no-verify` or `git push --no-verify` (CI still runs the same checks).
+Don't run `pnpm ci`: that's pnpm's built-in clean install, and it deletes `node_modules`.
+
+**GitHub Desktop / VS Code Source Control.** The hooks run there too. On macOS, GUI apps don't
+load your shell profile, so if Node or pnpm comes from nvm, fnm, or `PNPM_HOME`, the hook fails
+with "pnpm not found on PATH". Husky sources `~/.config/husky/init.sh` before every hook, so
+put your PATH setup there once:
+
+```sh
+# ~/.config/husky/init.sh — pick what matches your setup
+export NVM_DIR="$HOME/.nvm"; [ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh"
+export PNPM_HOME="$HOME/Library/pnpm"; export PATH="$PNPM_HOME:$PATH"
+```
+
+**Windows.** Hooks run through Git for Windows' `sh`, which GitHub Desktop bundles too.
+`.gitattributes` keeps `.husky/` files on LF line endings, because CRLF breaks `sh`.
+
 ## Database
 
 The app's data (responses, matches, round settings) lives in Neon Postgres, accessed
