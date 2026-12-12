@@ -1,23 +1,18 @@
 import { RaftClient, RaftResponse, withRaft } from "@uw-datasci/raft";
-import { supabase } from "@/lib/supabase";
+import { getSetting } from "@/lib/settings";
 
 /** Public — returns the current site theme so all users see the same one. */
 export const GET = withRaft(async () => {
-  const { data, error } = await supabase
-    .from("settings")
-    .select("value")
-    .eq("key", "theme")
-    .single();
-
-  if (error && error.code !== "PGRST116") {
+  try {
+    const row = await getSetting("theme");
+    return RaftResponse.ok({ theme: row?.value ?? "default" });
+  } catch (error) {
     // Degrade to the default theme, but keep a record of the failure.
     await RaftClient.getInstance().reportError(
       new Error("Failed to fetch site theme"),
-      { route: "/api/theme", code: error.code, details: error.message },
+      { route: "/api/theme", details: error instanceof Error ? error.message : String(error) },
       "warning",
     );
+    return RaftResponse.ok({ theme: "default" });
   }
-
-  // Row doesn't exist yet (or the read failed) — fall back to default.
-  return RaftResponse.ok({ theme: data?.value ?? "default" });
 });

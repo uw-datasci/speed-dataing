@@ -1,6 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import type { NextRequest, NextResponse } from "next/server";
-import { authConfig, getSharedCookieOptions } from "./config";
+import { authConfig } from "./config";
 
 /**
  * Supabase client for Next.js middleware. Reads cookies from the incoming
@@ -16,7 +16,6 @@ export function createAuthMiddlewareClient(
     authConfig.supabaseUrl,
     authConfig.supabasePublishableKey,
     {
-      cookieOptions: getSharedCookieOptions(),
       cookies: {
         getAll() {
           return request.cookies.getAll();

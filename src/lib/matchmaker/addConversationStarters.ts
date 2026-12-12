@@ -1,7 +1,7 @@
 import "server-only";
 
 import { RaftClient } from "@uw-datasci/raft";
-import { supabase } from "../supabase";
+import { query, type Queryable } from "../db";
 import { createConversationStarterGenerator, type ConversationProfile } from "./conversationStarters";
 import { getFallbackConversationStarters } from "./conversationStarterData";
 import type { Match } from "./types";
@@ -22,7 +22,10 @@ function reportFallback(message: string, context: Record<string, unknown>) {
 }
 
 /** Enrich selected pairs once, before their shared match rows are inserted. */
-export async function addConversationStarters(matches: Match[]): Promise<Match[]> {
+export async function addConversationStarters(
+  matches: Match[],
+  db: Queryable = { query },
+): Promise<Match[]> {
   const enriched = matches.map((match) => ({
     ...match,
     conversation_starters: getFallbackConversationStarters(),
@@ -38,20 +41,13 @@ export async function addConversationStarters(matches: Match[]): Promise<Match[]
   const ids = [...new Set(matches.flatMap((match) => [match.person1_id, match.person2_id]))];
   let profiles: (ConversationProfile & { id: string })[];
   try {
-    const { data, error } = await supabase
-      .from("form_responses")
-      .select("id, program, year, career, friend_traits, self_desc, goal, fun, music, class_seat, evil_hobby, most_likely_to, caught_watching")
-      .in("id", ids)
-      .abortSignal(signal);
-    if (error || !data) {
-      console.warn("[Conversation Starters] Could not load profiles; using fallback questions.");
-      await reportFallback("Could not load profiles for conversation starters", {
-        code: error?.code,
-        pairs: matches.length,
-      });
-      return enriched;
-    }
-    profiles = data;
+    profiles = await db.query<ConversationProfile & { id: string }>(
+      `SELECT id, program, year, career, friend_traits, self_desc, goal, fun, music,
+              class_seat, evil_hobby, most_likely_to, caught_watching
+         FROM form_responses
+        WHERE id = ANY($1::uuid[])`,
+      [ids],
+    );
   } catch {
     console.warn("[Conversation Starters] Could not load profiles; using fallback questions.");
     await reportFallback("Could not load profiles for conversation starters", {

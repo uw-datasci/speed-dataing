@@ -22,6 +22,11 @@ const Page = () => {
   const userEmail = useSelector(
     (state: RootState) => state.user.data?.email || null
   );
+  // Club-profile name from /api/user; it falls back to the email when no profile exists.
+  const profileName = useSelector((state: RootState) => {
+    const name = state.user.data?.name;
+    return name && name !== state.user.data?.email && name !== "Member" ? name : "";
+  });
   const [isFormActive, setIsFormActive] = useState<boolean | null>(null);
   const [sessionState, setSessionState] = useState<string>("idle");
   const [isLoading, setIsLoading] = useState(true);
@@ -61,7 +66,7 @@ const Page = () => {
       setIsCheckingSubmission(true);
       console.log("[Survey Page] Checking for existing submission...");
       const response = await axios.get(
-        `/api/form-submit/check?email=${encodeURIComponent(userEmail)}`
+        "/api/form-submit/check"
       );
 
       if (response.data.hasSubmitted) {
@@ -436,8 +441,11 @@ const Page = () => {
                     Your Name <span className="text-red-500">*</span>
                   </label>
                   <input
+                    // Remount once the profile loads so the prefill applies; still editable for a preferred name.
+                    key={profileName}
                     type="text"
                     name="name"
+                    defaultValue={profileName}
                     placeholder="First and Last Name"
                     required
                     disabled={hasSubmitted}

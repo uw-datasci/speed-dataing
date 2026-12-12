@@ -1,8 +1,8 @@
 /**
  * Server-side auth configuration for the shared uwdatascience.ca Supabase
- * Auth project. This is a DIFFERENT Supabase project from the app's own
- * data store (src/lib/supabase.ts) — it is only used to read/verify the
- * session cookie set by the main club site.
+ * Auth project. The app's own data lives in Neon (src/lib/db.ts); Supabase
+ * is only used to read/verify the session cookie set by the main club site
+ * and to read the club `profiles` table.
  *
  * No "server-only" import here: the proxy (src/proxy.ts) also needs
  * these values. Never import this from client components.
@@ -18,29 +18,12 @@ function requireEnv(name: string): string {
 
 export const authConfig = {
   get supabaseUrl() {
-    return requireEnv("AUTH_SUPABASE_URL");
+    return requireEnv("SUPABASE_URL");
   },
   get supabasePublishableKey() {
-    return requireEnv("AUTH_SUPABASE_PUBLISHABLE_KEY");
-  },
-  /** e.g. ".uwdatascience.ca" in prod; unset on localhost. */
-  get cookieDomain() {
-    return process.env.AUTH_COOKIE_DOMAIN?.trim() || undefined;
+    return requireEnv("SUPABASE_PUBLISHABLE_KEY");
   },
   get mainSiteUrl() {
-    return requireEnv("MAIN_SITE_URL");
+    return requireEnv("NEXT_PUBLIC_MAIN_SITE_URL");
   },
 };
-
-/**
- * Cookie options matching the main site's (uwdsc-website-v3
- * packages/server/db/src/config/supabase.ts) so refreshed or cleared
- * cookies stay scoped to the parent domain instead of creating a
- * host-only shadow cookie on this subdomain.
- */
-export function getSharedCookieOptions() {
-  const domain = authConfig.cookieDomain;
-  return domain
-    ? { domain, sameSite: "lax" as const, secure: true, path: "/" }
-    : undefined;
-}

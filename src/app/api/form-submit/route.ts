@@ -1,13 +1,29 @@
 import { RaftResponse } from "@uw-datasci/raft";
-import { supabase } from "@/lib/supabase";
+import { isPgError, PG_UNIQUE_VIOLATION, queryOne } from "@/lib/db";
 import { withAuth } from "@/lib/auth/api";
-import { dbFailure } from "@/lib/api/db-failure";
-
-const ROUTE = "/api/form-submit";
+import { getProfile } from "@/lib/auth/profile";
+import { getSessionState } from "@/lib/settings";
 
 const ALREADY_SUBMITTED = {
   error: "You have already submitted a response",
   message: "Only one submission per user is allowed",
+};
+
+/** Free-text answers capped at 500 characters (also enforced by CHECK constraints). */
+const LONG_TEXT_FIELDS = ["career", "friend_traits", "self_desc", "goal", "fun", "music"] as const;
+const MAX_TEXT_LENGTH = 500;
+
+type FormBody = Record<string, unknown>;
+
+const text = (value: unknown): string | null => {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return trimmed === "" ? null : trimmed;
+};
+
+const intOrNull = (value: unknown): number | null => {
+  const n = typeof value === "number" ? value : typeof value === "string" ? Number(value) : NaN;
+  return Number.isInteger(n) ? n : null;
 };
 
 export const POST = withAuth(async (request, _context, user) => {
@@ -15,137 +31,82 @@ export const POST = withAuth(async (request, _context, user) => {
     return RaftResponse.badRequest(undefined, "Your account has no email address");
   }
 
-  console.log("[Form Submit API] Processing form submission...");
-
-  // Check if form is active
-  const { data: sessionState, error: sessionError } = await supabase
-    .from("settings")
-    .select("value")
-    .eq("key", "session_state")
-    .single();
-
-  if (sessionError) return dbFailure("Failed to check form status", sessionError, ROUTE);
-
-  if (sessionState?.value !== "form_active") {
-    console.log(
-      "[Form Submit API] Form submission rejected - form not active:",
-      sessionState?.value
-    );
-    return RaftResponse.json(
-      {
-        error: "Form is not currently active",
-        sessionState: sessionState?.value,
-      },
-      403
-    );
+  const sessionState = await getSessionState();
+  if (sessionState !== "form_active") {
+    return RaftResponse.json({ error: "Form is not currently active", sessionState }, 403);
   }
 
-  // Get form data; the email always comes from the authenticated session,
-  // never from the client payload.
-  const formData = await request.json();
-  formData.email = user.email;
-  console.log("[Form Submit API] Form data received:", formData);
+  let body: FormBody;
+  try {
+    body = (await request.json()) as FormBody;
+  } catch {
+    return RaftResponse.badRequest(undefined, "Invalid form data");
+  }
 
-  // Validate required fields
-  const requiredFields = ["name", "email", "program", "year"];
-  const missingFields = requiredFields.filter(
-    (field) => !formData[field] || formData[field].trim() === ""
-  );
-
+  const name = text(body.name);
+  const program = text(body.program);
+  const year = text(body.year);
+  const missingFields = [
+    ["name", name],
+    ["program", program],
+    ["year", year],
+  ]
+    .filter(([, value]) => !value)
+    .map(([field]) => field);
   if (missingFields.length > 0) {
-    console.log("[Form Submit API] Missing required fields:", missingFields);
     return RaftResponse.json({ error: "Missing required fields", missingFields }, 400);
   }
 
-  // Check if user has already submitted (using email field)
-  const { data: existingSubmission, error: checkError } = await supabase
-    .from("form_responses")
-    .select("id")
-    .eq("email", formData.email)
-    .single();
-
-  if (existingSubmission && !checkError) {
-    console.log("[Form Submit API] User has already submitted:", formData.email);
-    return RaftResponse.json(ALREADY_SUBMITTED, 409);
+  const tooLong = LONG_TEXT_FIELDS.filter((field) => (text(body[field])?.length ?? 0) > MAX_TEXT_LENGTH);
+  if (tooLong.length > 0) {
+    return RaftResponse.badRequest(
+      `Please keep your responses under ${MAX_TEXT_LENGTH} characters: ${tooLong.join(", ")}`,
+      `${tooLong[0]} is too long`,
+    );
   }
 
-  // Prepare data for insertion - map to actual database columns
-  const submissionData = {
-    name: formData.name.trim(),
-    pronouns: formData.pronouns || null,
-    email: formData.email.trim(), // Map to email column
-    program: formData.program.trim(),
-    year: formData.year.trim(),
-    social_media_links: formData.social_media_links?.trim() || null,
-    career: formData.career?.trim() || null,
-    friend_traits: formData.friend_traits?.trim() || null,
-    self_desc: formData.self_desc?.trim() || null,
-    goal: formData.goal?.trim() || null,
-    fun: formData.fun?.trim() || null,
-    music: formData.music?.trim() || null,
-    class_seat: formData.class_seat || null,
-    evil_hobby: formData.evil_hobby || null,
-    most_likely_to: formData.most_likely_to || null,
-    caught_watching: formData.caught_watching || null,
-    intention: formData.intention || null,
-    stay_in_database: false,
-  };
+  // Identity always comes from the verified session and club profile, never the payload.
+  const profile = await getProfile(user.id);
 
-  console.log("[Form Submit API] Inserting submission data:", submissionData);
+  try {
+    const inserted = await queryOne<{ id: string }>(
+      `INSERT INTO form_responses (
+         user_id, email, wat_iam, name, pronouns, program, year, social_media_links,
+         career, friend_traits, self_desc, goal, fun, music,
+         class_seat, evil_hobby, most_likely_to, caught_watching, intention
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
+       RETURNING id`,
+      [
+        user.id,
+        user.email.trim().toLowerCase(),
+        profile?.watIam ?? null,
+        name,
+        text(body.pronouns),
+        program,
+        year,
+        text(body.social_media_links),
+        text(body.career),
+        text(body.friend_traits),
+        text(body.self_desc),
+        text(body.goal),
+        text(body.fun),
+        text(body.music),
+        text(body.class_seat),
+        text(body.evil_hobby),
+        text(body.most_likely_to),
+        text(body.caught_watching),
+        intOrNull(body.intention),
+      ],
+    );
 
-  // Insert into database
-  const { data, error } = await supabase
-    .from("form_responses")
-    .insert(submissionData)
-    .select();
-
-  if (error) {
-    // Handle specific constraint violations
-    if (error.code === "23505") {
-      if (error.message.includes("unique_email")) {
-        return RaftResponse.json(ALREADY_SUBMITTED, 409);
-      }
-      if (error.message.includes("form_responses_name_key")) {
-        return RaftResponse.json(
-          {
-            error: "A response with this name already exists",
-            message: "Please use a different name or contact support",
-          },
-          409
-        );
-      }
-    }
-
-    // Handle length constraint violations
-    if (error.code === "23514") {
-      const fieldMap: { [key: string]: string } = {
-        form_responses_music_genre_check: "music",
-        form_responses_career_check: "career",
-        form_responses_what_to_gain_check: "goal",
-        form_responses_year_check: "year",
-        form_responses_description_check: "self_desc",
-        form_responses_friend_traits_check: "friend_traits",
-        form_responses_fun_hobbies_check: "fun",
-      };
-
-      for (const [constraint, field] of Object.entries(fieldMap)) {
-        if (error.message.includes(constraint)) {
-          return RaftResponse.badRequest(
-            `Please keep your ${field} response under 500 characters`,
-            `${field} is too long`
-          );
-        }
-      }
-    }
-
-    return dbFailure("Failed to save form response", error, ROUTE);
+    return RaftResponse.ok({
+      success: true,
+      message: "Form submitted successfully!",
+      submissionId: inserted?.id,
+    });
+  } catch (error) {
+    // One response per SSO user (UNIQUE user_id); a double-submit race lands here.
+    if (isPgError(error, PG_UNIQUE_VIOLATION)) return RaftResponse.json(ALREADY_SUBMITTED, 409);
+    throw error;
   }
-
-  console.log("[Form Submit API] Form submission successful:", data);
-
-  return RaftResponse.ok({
-    success: true,
-    message: "Form submitted successfully!",
-    submissionId: data?.[0]?.id,
-  });
 });

@@ -4,11 +4,23 @@ import { createConversationStarterGenerator } from "../src/lib/matchmaker/conver
 import { getFallbackConversationStarters, parseConversationStarters } from "../src/lib/matchmaker/conversationStarterData";
 
 // All service URLs and credentials in this process are fake, including for imports.
-process.env.SUPABASE_URL = "https://supabase.example";
-process.env.SUPABASE_ANON_KEY = "test-supabase-key";
+// Database access goes through an injected fake `Queryable`, so no DATABASE_URL is needed.
 process.env.LLM_API_KEY = "test-anthropic-key";
 delete process.env.OPENAI_API_KEY;
 const { addConversationStarters } = await import("../src/lib/matchmaker/addConversationStarters");
+
+/** A fake database that answers every query with `rows` and records the SQL it saw. */
+function fakeDb(rows: unknown[] | (() => never)) {
+  const queries: { text: string; params?: ReadonlyArray<unknown> }[] = [];
+  return {
+    queries,
+    async query<T>(text: string, params?: ReadonlyArray<unknown>): Promise<T[]> {
+      queries.push({ text, params });
+      if (typeof rows === "function") rows();
+      return rows as T[];
+    },
+  };
+}
 
 const output = {
   first: { type: "commonality", text: "You both enjoy hiking." },
@@ -154,15 +166,9 @@ test("round enrichment loads profiles once, limits concurrency, and keeps starte
   const profiles = matches.flatMap((match, index) => [
     { id: match.person1_id, fun: `hobby ${index}` }, { id: match.person2_id, fun: `hobby ${index}` },
   ]);
+  const db = fakeDb(profiles);
   t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : String(input));
-    if (url.hostname === "supabase.example") {
-      profileReads++;
-      const fields = url.searchParams.get("select")?.split(",") ?? [];
-      assert.ok(fields.includes("fun"));
-      assert.ok(!fields.includes("email"));
-      return new Response(JSON.stringify(profiles), { headers: { "content-type": "application/json" } });
-    }
     assert.equal(url.hostname, "api.anthropic.com");
     active++;
     peak = Math.max(peak, active);
@@ -174,8 +180,12 @@ test("round enrichment loads profiles once, limits concurrency, and keeps starte
       first: { type: "commonality", text: `You both enjoy ${pair.person1.fun}.` }, second: output.second,
     });
   });
-  const enriched = await addConversationStarters(matches);
+  const enriched = await addConversationStarters(matches, db);
+  profileReads = db.queries.length;
   assert.equal(profileReads, 1);
+  const selected = db.queries[0].text;
+  assert.match(selected, /\bfun\b/);
+  assert.doesNotMatch(selected, /\bemail\b|\bname\b|vector_embedding/);
   assert.equal(peak, 4);
   enriched.forEach((match, index) => {
     assert.equal(match.person1_id, matches[index].person1_id);
@@ -186,12 +196,14 @@ test("round enrichment loads profiles once, limits concurrency, and keeps starte
 });
 
 test("profile lookup failure preserves pairs with fallback questions", async (t) => {
-  t.mock.method(globalThis, "fetch", async (input: string | URL | Request) => {
-    assert.equal(new URL(input instanceof Request ? input.url : String(input)).hostname, "supabase.example");
-    return new Response(JSON.stringify({ message: "test failure" }), { status: 400, headers: { "content-type": "application/json" } });
+  t.mock.method(globalThis, "fetch", async () => {
+    throw new Error("Anthropic must not be called when profiles fail to load");
+  });
+  const db = fakeDb(() => {
+    throw new Error("test failure");
   });
   const matches = [{ person1_id: "a", person2_id: "b", similarity_score: 0.8, emoji: "💖" }];
-  const result = await addConversationStarters(matches);
+  const result = await addConversationStarters(matches, db);
   assert.deepEqual(result, [{ ...matches[0], conversation_starters: getFallbackConversationStarters() }]);
 });
 
@@ -199,14 +211,14 @@ test("matching imports and cached embeddings skip the local model and OpenAI", a
   const { updateFormResponsesTableWithVectorEmbeddings } = await import("../src/lib/matchmaker/embeddings");
   const { EMBEDDING_DIM } = await import("../src/lib/matchmaker/embedder");
   delete process.env.OPENAI_API_KEY;
-  let calls = 0;
-  t.mock.method(globalThis, "fetch", async (input: string | URL | Request) => {
-    // Only Supabase may be reached: a cached vector of the current model's size needs no model download.
-    assert.equal(new URL(input instanceof Request ? input.url : String(input)).hostname, "supabase.example");
-    calls++;
-    const cached = Array.from({ length: EMBEDDING_DIM }, (_, i) => (i === 0 ? 1 : 0));
-    return new Response(JSON.stringify([{ id: "cached", vector_embedding: cached }]), { headers: { "content-type": "application/json" } });
+  t.mock.method(globalThis, "fetch", async () => {
+    // A cached vector of the current model's size needs no model download and no API call.
+    throw new Error("No network request expected");
   });
-  await updateFormResponsesTableWithVectorEmbeddings();
-  assert.equal(calls, 1);
+  const cached = Array.from({ length: EMBEDDING_DIM }, (_, i) => (i === 0 ? 1 : 0));
+  const db = fakeDb([{ id: "cached", vector_embedding: cached }]);
+  await updateFormResponsesTableWithVectorEmbeddings(db);
+  // Only the read: nothing to embed means no UPDATE.
+  assert.equal(db.queries.length, 1);
+  assert.match(db.queries[0].text, /^\s*SELECT/);
 });

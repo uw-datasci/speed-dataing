@@ -9,11 +9,17 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
-    "test": "node --conditions=react-server --import tsx --test tests/*.test.ts"
+    "test": "node --conditions=react-server --import tsx --test tests/*.test.ts",
+    "pull-secrets": "node scripts/pull-secrets.js",
+    "migrate": "node scripts/migrate.js up",
+    "migrate:down": "node scripts/migrate.js down",
+    "migrate:check": "node scripts/migrate.js check",
+    "migrate:create": "node scripts/migrate.js create"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.8.0",
     "@huggingface/transformers": "^3.7.5",
+    "@neondatabase/serverless": "^1.2.2",
     "@reduxjs/toolkit": "^2.8.2",
     "@supabase/ssr": "^0.12.0",
     "@supabase/supabase-js": "^2.50.0",
@@ -42,6 +48,8 @@
     "@types/node": "^20.19.0",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
+    "db-migrate": "^0.11.14",
+    "db-migrate-pg": "^1.7.1",
     "eslint": "^9",
     "eslint-config-next": "16.5.1",
     "tsx": "^4.23.15",

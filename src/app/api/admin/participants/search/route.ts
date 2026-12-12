@@ -1,7 +1,7 @@
 import { RaftResponse } from "@uw-datasci/raft";
-import { supabase } from "@/lib/supabase";
+import { query } from "@/lib/db";
 import { withAuth } from "@/lib/auth/api";
-import { dbFailure } from "@/lib/api/db-failure";
+import { likePattern } from "@/lib/sql";
 
 /** Typeahead results must reflect the latest submissions — never cache. */
 export const dynamic = "force-dynamic";
@@ -9,17 +9,9 @@ export const dynamic = "force-dynamic";
 const DEFAULT_LIMIT = 8;
 const MAX_LIMIT = 20;
 
-/* PostgREST's or() syntax treats , . : ( ) as delimiters, so a query like
-   "Zhang, C" would split the filter. Double-quoting the value makes them
-   literal; backslash and quote are the only characters to escape inside. */
-function quoteFilterValue(value: string) {
-  return `"${value.replace(/["\\]/g, "\\$&")}"`;
-}
-
 /**
- * Admin-only participant search for the manual pairing picker. Matches name
- * or email only — a WatIAM id is the email's local part, so it matches too —
- * and selects just the four fields the picker shows, not the embedding.
+ * Admin-only participant search for the manual pairing picker. Matches name,
+ * email or WatIAM, and selects just the four fields the picker shows.
  */
 export const GET = withAuth(
   async (request) => {
@@ -34,18 +26,18 @@ export const GET = withAuth(
       return RaftResponse.ok({ success: true, participants: [] });
     }
 
-    const pattern = quoteFilterValue(`%${q}%`);
-    const { data, error } = await supabase
-      .from("form_responses")
-      .select("id, name, email, pronouns")
-      .or(`name.ilike.${pattern},email.ilike.${pattern}`)
-      .order("name", { ascending: true })
-      .limit(limit);
-
-    if (error) return dbFailure("Failed to search participants", error, "/api/admin/participants/search");
+    const participants = await query<{ id: string; name: string; email: string; pronouns: string | null }>(
+      `SELECT id, name, email, pronouns
+         FROM form_responses
+        WHERE NOT is_placeholder
+          AND (name ILIKE $1 OR email ILIKE $1 OR wat_iam ILIKE $1)
+        ORDER BY name
+        LIMIT $2`,
+      [likePattern(q), limit],
+    );
 
     return RaftResponse.ok(
-      { success: true, participants: data ?? [] },
+      { success: true, participants },
       { headers: { "Cache-Control": "no-store" } },
     );
   },

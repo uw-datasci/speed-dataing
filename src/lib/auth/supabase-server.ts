@@ -2,7 +2,7 @@ import "server-only";
 
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { cookies } from "next/headers";
-import { authConfig, getSharedCookieOptions } from "./config";
+import { authConfig } from "./config";
 
 /**
  * Supabase client for Server Components, Route Handlers, and Server Actions.
@@ -19,7 +19,6 @@ export async function createAuthServerClient() {
     authConfig.supabaseUrl,
     authConfig.supabasePublishableKey,
     {
-      cookieOptions: getSharedCookieOptions(),
       cookies: {
         getAll() {
           return cookieStore.getAll();
